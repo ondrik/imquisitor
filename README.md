@@ -73,3 +73,7 @@ require an app bundle.
 - Hibernating services that haven't been used for a while, to save memory
 - Launch at login (`SMAppService`)
 - Drag-and-drop reordering, per-service custom CSS/JS, app icon
+
+## License
+
+MIT, see [LICENSE](LICENSE).
