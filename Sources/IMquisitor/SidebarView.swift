@@ -1,0 +1,172 @@
+import SwiftUI
+
+struct SidebarView: View {
+    static let width: CGFloat = 68
+
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 12) {
+                    ForEach(Array(model.services.enumerated()), id: \.element.id) { index, service in
+                        ServiceButton(service: service,
+                                      index: index,
+                                      count: model.services.count,
+                                      icon: model.icons[service.id],
+                                      unread: model.unread[service.id] ?? Unread(),
+                                      selected: model.selectedID == service.id,
+                                      model: model)
+                    }
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+            }
+
+            Divider().padding(.horizontal, 14)
+
+            VStack(spacing: 8) {
+                Button {
+                    model.doNotDisturb.toggle()
+                } label: {
+                    Image(systemName: model.doNotDisturb ? "bell.slash.fill" : "bell")
+                        .font(.system(size: 15))
+                        .frame(width: 36, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(model.doNotDisturb ? Color.orange : Color.secondary)
+                .help(model.doNotDisturb ? "Notifications are off (⇧⌘D)" : "Turn notifications off (⇧⌘D)")
+
+                Button {
+                    model.editorRequest = EditorRequest(existing: nil)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 36, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Add service (⌘N)")
+            }
+            .padding(.vertical, 10)
+        }
+        .frame(width: Self.width)
+        .frame(maxHeight: .infinity)
+        .background(Color(nsColor: .underPageBackgroundColor))
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+        }
+        .sheet(item: $model.editorRequest) { request in
+            ServiceEditor(request: request, model: model)
+        }
+    }
+}
+
+private struct ServiceButton: View {
+    let service: ServiceConfig
+    let index: Int
+    let count: Int
+    let icon: NSImage?
+    let unread: Unread
+    let selected: Bool
+    let model: AppModel
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            model.select(service.id)
+        } label: {
+            ServiceIcon(name: service.name, icon: icon)
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .opacity(selected || hovering ? 1 : 0.7)
+                .overlay(alignment: .topTrailing) {
+                    UnreadBadge(unread: unread).offset(x: 7, y: -6)
+                }
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary)
+                        .frame(width: 4, height: selected ? 28 : (hovering ? 12 : 0))
+                        .offset(x: -1)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: selected)
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .help(index < 9 ? "\(service.name)  (⌘\(index + 1))" : service.name)
+        .contextMenu {
+            Button("Reload") { model.reload(service.id) }
+            Button("Go to Start Page") { model.goHome(service.id) }
+            Button("Edit…") { model.editorRequest = EditorRequest(existing: service) }
+            Divider()
+            Button("Move Up") { model.move(service.id, by: -1) }.disabled(index == 0)
+            Button("Move Down") { model.move(service.id, by: 1) }.disabled(index == count - 1)
+            Divider()
+            Button("Remove…", role: .destructive) { model.confirmRemove(service.id) }
+        }
+    }
+}
+
+struct ServiceIcon: View {
+    let name: String
+    let icon: NSImage?
+
+    private static let palette: [Color] = [
+        Color(red: 0.35, green: 0.40, blue: 0.95), Color(red: 0.13, green: 0.59, blue: 0.53),
+        Color(red: 0.85, green: 0.36, blue: 0.25), Color(red: 0.55, green: 0.33, blue: 0.80),
+        Color(red: 0.16, green: 0.50, blue: 0.80), Color(red: 0.80, green: 0.55, blue: 0.10),
+    ]
+
+    var body: some View {
+        if let icon {
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .padding(3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.white)
+        } else {
+            ZStack {
+                Self.palette[name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % Self.palette.count]
+                Text(initials)
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+        }
+    }
+
+    private var initials: String {
+        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        let letters = words.prefix(2).compactMap(\.first)
+        return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+}
+
+struct UnreadBadge: View {
+    let unread: Unread
+
+    var body: some View {
+        if unread.direct > 0 {
+            Text(unread.direct > 99 ? "99+" : "\(unread.direct)")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .frame(minWidth: 18, minHeight: 18)
+                .background(Capsule().fill(Color.red))
+                .overlay(Capsule().stroke(Color(nsColor: .underPageBackgroundColor), lineWidth: 2))
+        } else if unread.indirect {
+            Circle()
+                .fill(Color.primary.opacity(0.75))
+                .frame(width: 10, height: 10)
+                .overlay(Circle().stroke(Color(nsColor: .underPageBackgroundColor), lineWidth: 2))
+                .offset(x: -3, y: 3)
+        }
+    }
+}

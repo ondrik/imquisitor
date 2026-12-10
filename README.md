@@ -1,0 +1,75 @@
+# IMquisitor
+
+A small native macOS app that puts web-based chat services (Discord, Zulip, Google Chat, or any
+web app) into one window with a sidebar, in the spirit of Rambox/Ferdium, but built on
+Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
+
+## Features
+
+- **Sidebar switching**: click an icon, `⌘1`–`⌘9`, `⌃⇥` / `⌃⇧⇥`, `⌥⌘↓` / `⌥⌘↑`, or `⌘J` to jump to the next service with unread messages.
+- **Separate sessions**: every service has its own persistent `WKWebsiteDataStore`, so you can be signed in to several accounts of the same service.
+- **Unread badges** in the sidebar and on the Dock icon. Counts are read from the page title, e.g. `(3) Discord`; a `•` prefix means unread without a count.
+- **Native notifications**: the web Notifications API is replaced with a shim that posts macOS notifications. Clicking one opens the right service and conversation.
+- **Do Not Disturb** toggle (`⇧⌘D` or the bell in the sidebar), and per-service notification switches.
+- **Runs in the background**: closing the window only hides it, and services keep receiving messages.
+- Clicked links that leave the service open in your default browser. Sign-in popups stay in the app.
+- Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`) are supported.
+- Per-service custom user agent. The default makes WebKit identify as Safari.
+
+## Requirements
+
+- macOS 14 (Sonoma) or newer.
+- Xcode 15+ or the Command Line Tools (Swift 5.9+), only needed to build it yourself.
+
+## Build and install
+
+```sh
+./scripts/make-app.sh                  # -> build/IMquisitor.app
+cp -R build/IMquisitor.app /Applications/
+```
+
+Or download `IMquisitor.zip` from the artifacts of the latest
+[Build workflow run](../../actions/workflows/build.yml). That build is ad-hoc signed, not
+notarized, so remove the quarantine flag after unzipping:
+
+```sh
+xattr -dr com.apple.quarantine IMquisitor.app
+```
+
+`swift run` works for quick experiments. Notifications are disabled then, because they
+require an app bundle.
+
+## Where things are stored
+
+- Service list: `~/Library/Application Support/IMquisitor/services.json`
+- Cached icons: `~/Library/Application Support/IMquisitor/icons/`
+- Cookies and site data: one WebKit data store per service. It is deleted when the service is removed.
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `ServiceKind.swift` | Built-in catalog: default URLs, hosts treated as "inside" the service |
+| `ServiceSession.swift` | One service: `WKWebView`, isolated data store, JS bridge, links, downloads, permissions |
+| `PopupController.swift` | Windows opened by pages (sign-in popups) |
+| `UserScripts.swift` | Injected JS: notification shim, unread counter, icon finder |
+| `AppModel.swift` | Service list, selection, persistence, badges, notification routing |
+| `Notifier.swift` | `UNUserNotificationCenter` wrapper |
+| `SidebarView.swift`, `ServiceEditor.swift` | SwiftUI sidebar and add/edit sheet |
+| `WebContainerView.swift` | Keeps all web views alive, shows the selected one |
+| `AppDelegate.swift` | Window, menus, keyboard shortcuts |
+
+## Known limitations
+
+- **Google sign-in** may refuse embedded browsers. The default Safari user agent usually
+  helps; if not, set a full Safari UA string for that service.
+- **Unread detection** is title-based. It works for Discord and Zulip. Google Chat may need a
+  service-specific rule (see `UserScripts.unreadCounter`).
+- **Screen sharing** in calls and **passkeys** are limited in `WKWebView`.
+
+## Ideas / roadmap
+
+- Global hotkey to show or hide the window, and a menu bar icon with the unread total
+- Hibernating services that haven't been used for a while, to save memory
+- Launch at login (`SMAppService`)
+- Drag-and-drop reordering, per-service custom CSS/JS, app icon

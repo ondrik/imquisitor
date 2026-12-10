@@ -1,0 +1,218 @@
+import AppKit
+import Combine
+import WebKit
+
+@MainActor
+final class AppModel: ObservableObject {
+    @Published private(set) var services: [ServiceConfig]
+    @Published private(set) var selectedID: UUID?
+    @Published private(set) var unread: [UUID: Unread] = [:]
+    @Published private(set) var icons: [UUID: NSImage] = [:]
+    @Published var editorRequest: EditorRequest?
+    @Published var doNotDisturb: Bool {
+        didSet { UserDefaults.standard.set(doNotDisturb, forKey: Keys.doNotDisturb) }
+    }
+
+    /// Set by the app delegate; brings the main window to the front.
+    var showWindow: (() -> Void)?
+
+    private var sessions: [UUID: ServiceSession] = [:]
+
+    private enum Keys {
+        static let selected = "selectedService"
+        static let doNotDisturb = "doNotDisturb"
+    }
+
+    init() {
+        let loaded = Storage.loadServices()
+        services = loaded
+        doNotDisturb = UserDefaults.standard.bool(forKey: Keys.doNotDisturb)
+        let saved = UserDefaults.standard.string(forKey: Keys.selected).flatMap(UUID.init(uuidString:))
+        selectedID = loaded.first(where: { $0.id == saved })?.id ?? loaded.first?.id
+        for service in loaded {
+            if let icon = Storage.loadIcon(service.id) { icons[service.id] = icon }
+        }
+    }
+
+    // MARK: Sessions
+
+    /// Starts all services so that they deliver notifications and badges right away.
+    func startSessions() {
+        for service in services { _ = session(for: service.id) }
+    }
+
+    func session(for id: UUID) -> ServiceSession? {
+        if let existing = sessions[id] { return existing }
+        guard let config = service(id) else { return nil }
+        let created = ServiceSession(config: config, model: self)
+        sessions[id] = created
+        return created
+    }
+
+    func service(_ id: UUID) -> ServiceConfig? {
+        services.first { $0.id == id }
+    }
+
+    var selectedService: ServiceConfig? { selectedID.flatMap(service) }
+    var selectedSession: ServiceSession? { selectedID.flatMap { session(for: $0) } }
+
+    // MARK: Selection
+
+    func select(_ id: UUID?) {
+        guard id != selectedID else { return }
+        selectedID = id
+        UserDefaults.standard.set(id?.uuidString, forKey: Keys.selected)
+    }
+
+    func select(index: Int) {
+        guard services.indices.contains(index) else { return }
+        select(services[index].id)
+    }
+
+    func selectRelative(_ delta: Int) {
+        guard !services.isEmpty else { return }
+        let current = services.firstIndex { $0.id == selectedID } ?? 0
+        let n = services.count
+        select(services[((current + delta) % n + n) % n].id)
+    }
+
+    /// Cycles to the next service with unread messages, preferring direct mentions.
+    func selectNextUnread() {
+        guard !services.isEmpty else { return }
+        let start = services.firstIndex { $0.id == selectedID } ?? -1
+        let order = (1...services.count).map { services[(start + $0 + services.count) % services.count] }
+        if let hit = order.first(where: { (unread[$0.id]?.direct ?? 0) > 0 })
+            ?? order.first(where: { unread[$0.id]?.indirect == true }) {
+            select(hit.id)
+        } else {
+            NSSound.beep()
+        }
+    }
+
+    // MARK: Editing
+
+    func add(_ config: ServiceConfig) {
+        services.append(config)
+        save()
+        _ = session(for: config.id)
+        select(config.id)
+    }
+
+    func update(_ config: ServiceConfig) {
+        guard let index = services.firstIndex(where: { $0.id == config.id }) else { return }
+        services[index] = config
+        save()
+        sessions[config.id]?.apply(config, reloadIfURLChanged: true)
+    }
+
+    func move(_ id: UUID, by delta: Int) {
+        guard let from = services.firstIndex(where: { $0.id == id }) else { return }
+        let to = from + delta
+        guard services.indices.contains(to) else { return }
+        services.swapAt(from, to)
+        save()
+    }
+
+    func confirmRemove(_ id: UUID) {
+        guard let config = service(id) else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Remove “\(config.name)”?"
+        alert.informativeText = "Its cookies and local data are deleted too, so you will be signed out."
+        alert.addButton(withTitle: "Remove")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        remove(id)
+    }
+
+    private func remove(_ id: UUID) {
+        guard let index = services.firstIndex(where: { $0.id == id }) else { return }
+        services.remove(at: index)
+        sessions.removeValue(forKey: id)?.teardown()
+        unread[id] = nil
+        icons[id] = nil
+        Storage.deleteIcon(id)
+        save()
+        updateDockBadge()
+        if selectedID == id {
+            select(services.isEmpty ? nil : services[min(index, services.count - 1)].id)
+        }
+        // The data store can only be deleted once no web view uses it any more.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            WKWebsiteDataStore.remove(forIdentifier: id) { error in
+                if let error { NSLog("IMquisitor: cannot delete data of removed service: \(error)") }
+            }
+        }
+    }
+
+    private func save() {
+        Storage.saveServices(services)
+    }
+
+    // MARK: Web view actions
+
+    func reload(_ id: UUID? = nil) {
+        if let id { sessions[id]?.reload() } else { selectedSession?.reload() }
+    }
+
+    func goHome(_ id: UUID) {
+        sessions[id]?.goHome()
+    }
+
+    func goBack() { selectedSession?.webView.goBack() }
+    func goForward() { selectedSession?.webView.goForward() }
+
+    func zoom(by factor: Double?) {
+        guard var config = selectedService else { return }
+        if let factor {
+            config.zoom = min(max((config.zoom ?? 1.0) * factor, 0.5), 3.0)
+        } else {
+            config.zoom = nil
+        }
+        update(config)
+    }
+
+    // MARK: Badges, icons, notifications
+
+    func setUnread(_ value: Unread, for id: UUID) {
+        guard unread[id] != value else { return }
+        unread[id] = value
+        updateDockBadge()
+    }
+
+    func setIcon(_ image: NSImage, for id: UUID) {
+        guard service(id) != nil else { return }
+        icons[id] = image
+        Storage.saveIcon(image, for: id)
+    }
+
+    private func updateDockBadge() {
+        let values = services.compactMap { unread[$0.id] }
+        let total = values.reduce(0) { $0 + $1.direct }
+        if total > 0 {
+            NSApp.dockTile.badgeLabel = total > 99 ? "99+" : "\(total)"
+        } else if values.contains(where: { $0.indirect }) {
+            NSApp.dockTile.badgeLabel = "•"
+        } else {
+            NSApp.dockTile.badgeLabel = nil
+        }
+    }
+
+    func postNotification(serviceID: UUID, notificationID: String,
+                          title: String, body: String, tag: String, silent: Bool) {
+        guard !doNotDisturb, let config = service(serviceID), config.notifications else { return }
+        // The user is looking at this service right now.
+        if NSApp.isActive, NSApp.keyWindow != nil, selectedID == serviceID { return }
+        Notifier.shared.post(serviceID: serviceID, serviceName: config.name, notificationID: notificationID,
+                             title: title, body: body, tag: tag, silent: silent)
+    }
+
+    func handleNotificationClick(serviceID: UUID, notificationID: String) {
+        guard service(serviceID) != nil else { return }
+        select(serviceID)
+        showWindow?()
+        if !notificationID.isEmpty {
+            sessions[serviceID]?.notificationClicked(id: notificationID)
+        }
+    }
+}

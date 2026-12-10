@@ -1,0 +1,29 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Build app (universal)
+        run: UNIVERSAL=1 ./scripts/make-app.sh
+
+      - name: Package
+        run: ditto -c -k --keepParent build/IMquisitor.app build/IMquisitor.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IMquisitor
+          path: build/IMquisitor.zip

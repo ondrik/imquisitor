@@ -1,0 +1,406 @@
+import AppKit
+import WebKit
+
+/// Forwards script messages without retaining the target
+/// (WKUserContentController keeps its handlers alive).
+private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+
+    init(_ target: WKScriptMessageHandler) {
+        self.target = target
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(controller, didReceive: message)
+    }
+}
+
+/// One running service: its web view, its isolated data store, and the glue
+/// between the web page and macOS (notifications, badges, downloads, popups).
+@MainActor
+final class ServiceSession: NSObject {
+    /// Appended to WebKit's default user agent so that sites see a regular Safari.
+    /// Without it, some sites (notably Google sign-in) treat the view as an embedded browser.
+    static let safariSuffix = "Version/18.0 Safari/605.1.15"
+
+    private(set) var config: ServiceConfig
+    let webView: WKWebView
+    weak var model: AppModel?
+
+    private var popups: [PopupController] = []
+    private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+    private var notificationFrames: [String: WKFrameInfo] = [:]
+    private var notificationOrder: [String] = []
+    private var iconFetched = false
+
+    init(config: ServiceConfig, model: AppModel) {
+        self.config = config
+        self.model = model
+
+        let configuration = WKWebViewConfiguration()
+        // A separate persistent store per service: separate cookies, so several
+        // accounts of the same service can be signed in at once.
+        configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: config.id)
+        configuration.applicationNameForUserAgent = Self.safariSuffix
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+        configuration.preferences.isElementFullscreenEnabled = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+
+        let contentController = WKUserContentController()
+        contentController.addUserScript(WKUserScript(source: UserScripts.notificationShim,
+                                                     injectionTime: .atDocumentStart,
+                                                     forMainFrameOnly: false))
+        contentController.addUserScript(WKUserScript(source: UserScripts.unreadCounter,
+                                                     injectionTime: .atDocumentEnd,
+                                                     forMainFrameOnly: true))
+        configuration.userContentController = contentController
+
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        super.init()
+
+        contentController.add(WeakScriptHandler(self), name: "imq")
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = true
+        webView.isInspectable = true
+        webView.autoresizingMask = [.width, .height]
+
+        apply(config, reloadIfURLChanged: false)
+        webView.load(URLRequest(url: config.url))
+    }
+
+    func apply(_ new: ServiceConfig, reloadIfURLChanged: Bool) {
+        let urlChanged = new.url != config.url
+        config = new
+        if let ua = new.customUserAgent, !ua.isEmpty {
+            webView.customUserAgent = ua
+        } else {
+            webView.customUserAgent = nil
+        }
+        webView.pageZoom = CGFloat(new.zoom ?? 1.0)
+        if reloadIfURLChanged && urlChanged {
+            iconFetched = false
+            goHome()
+        }
+    }
+
+    func reload() {
+        if webView.url == nil { goHome() } else { webView.reload() }
+    }
+
+    func goHome() {
+        webView.load(URLRequest(url: config.url))
+    }
+
+    func teardown() {
+        for popup in popups { popup.close() }
+        popups.removeAll()
+        webView.stopLoading()
+        webView.configuration.userContentController.removeAllScriptMessageHandlers()
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.removeFromSuperview()
+    }
+
+    // MARK: Links
+
+    func isInternal(_ url: URL) -> Bool {
+        guard let host = url.host, !host.isEmpty else { return true }
+        return isInternalHost(host)
+    }
+
+    func isInternalHost(_ host: String) -> Bool {
+        let h = host.lowercased()
+        return config.internalHosts.contains { h == $0 || h.hasSuffix("." + $0) }
+    }
+
+    /// Decides what to do with a request for a new window (target=_blank or window.open).
+    func createWebView(configuration: WKWebViewConfiguration,
+                       navigationAction: WKNavigationAction,
+                       features: WKWindowFeatures) -> WKWebView? {
+        let url = navigationAction.request.url
+        let scheme = url?.scheme?.lowercased() ?? ""
+        let userClick = navigationAction.navigationType == .linkActivated
+
+        if let url, scheme == "http" || scheme == "https" {
+            // Clicked links and foreign sites go to the default browser; script-opened
+            // windows on the service's own hosts (typically sign-in popups) stay in the app.
+            if userClick || !isInternal(url) {
+                NSWorkspace.shared.open(url)
+                return nil
+            }
+            let popup = PopupController(configuration: configuration, features: features, session: self)
+            popups.append(popup)
+            popup.show()
+            return popup.webView
+        }
+
+        if let url, !["", "about", "blob", "data"].contains(scheme) {
+            if userClick { NSWorkspace.shared.open(url) }
+            return nil
+        }
+
+        // about:blank: the page will navigate the window later; the popup decides then.
+        let popup = PopupController(configuration: configuration, features: features, session: self)
+        popups.append(popup)
+        return popup.webView
+    }
+
+    func popupFinished(_ popup: PopupController) {
+        popups.removeAll { $0 === popup }
+    }
+
+    // MARK: Notifications
+
+    func notificationClicked(id: String) {
+        let safeID = id.filter { $0.isLetter || $0.isNumber || $0 == "-" }
+        let js = "window.__imqNotificationClicked && window.__imqNotificationClicked('\(safeID)')"
+        let frame = notificationFrames[id]
+        webView.evaluateJavaScript(js, in: frame, in: .page) { [weak self] result in
+            if case .failure = result, frame != nil {
+                self?.webView.evaluateJavaScript(js, in: nil, in: .page) { _ in }
+            }
+        }
+    }
+
+    private func remember(frame: WKFrameInfo, for id: String) {
+        notificationFrames[id] = frame
+        notificationOrder.append(id)
+        if notificationOrder.count > 200 {
+            let old = notificationOrder.removeFirst()
+            notificationFrames[old] = nil
+        }
+    }
+
+    // MARK: Icon
+
+    private func fetchIconIfNeeded() {
+        guard !iconFetched else { return }
+        iconFetched = true
+        let id = config.id
+        webView.evaluateJavaScript(UserScripts.iconFinder) { [weak self] result, _ in
+            guard let string = result as? String,
+                  let url = URL(string: string),
+                  url.scheme == "https" || url.scheme == "http" else { return }
+            Task { @MainActor [weak self] in
+                guard let response = try? await URLSession.shared.data(from: url),
+                      let image = NSImage(data: response.0), image.isValid else { return }
+                self?.model?.setIcon(image, for: id)
+            }
+        }
+    }
+
+    // MARK: Downloads
+
+    private static func uniqueURL(in directory: URL, name: String) -> URL {
+        var clean = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
+        if clean.isEmpty { clean = "download" }
+        let base = (clean as NSString).deletingPathExtension
+        let ext = (clean as NSString).pathExtension
+        var candidate = directory.appendingPathComponent(clean)
+        var n = 1
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            n += 1
+            let numbered = ext.isEmpty ? "\(base) (\(n))" : "\(base) (\(n)).\(ext)"
+            candidate = directory.appendingPathComponent(numbered)
+        }
+        return candidate
+    }
+}
+
+// MARK: - WKScriptMessageHandler
+
+extension ServiceSession: WKScriptMessageHandler {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let payload = message.body as? [String: Any],
+              let type = payload["type"] as? String else { return }
+        switch type {
+        case "unread":
+            let direct = (payload["direct"] as? NSNumber)?.intValue ?? 0
+            let indirect = (payload["indirect"] as? NSNumber)?.boolValue ?? false
+            model?.setUnread(Unread(direct: direct, indirect: indirect), for: config.id)
+        case "notification":
+            let id = payload["id"] as? String ?? UUID().uuidString
+            remember(frame: message.frameInfo, for: id)
+            model?.postNotification(serviceID: config.id,
+                                    notificationID: id,
+                                    title: payload["title"] as? String ?? "",
+                                    body: payload["body"] as? String ?? "",
+                                    tag: payload["tag"] as? String ?? "",
+                                    silent: (payload["silent"] as? NSNumber)?.boolValue ?? false)
+        default:
+            break
+        }
+    }
+}
+
+// MARK: - WKNavigationDelegate
+
+extension ServiceSession: WKNavigationDelegate {
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.shouldPerformDownload {
+            decisionHandler(.download)
+            return
+        }
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+        let userClick = navigationAction.navigationType == .linkActivated
+        switch url.scheme?.lowercased() ?? "" {
+        case "http", "https":
+            if userClick, navigationAction.targetFrame?.isMainFrame == true, !isInternal(url) {
+                NSWorkspace.shared.open(url)
+                decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
+        case "about", "blob", "data", "javascript":
+            decisionHandler(.allow)
+        case "file":
+            decisionHandler(.cancel)
+        default:
+            // mailto:, zoommtg:, … — hand over to macOS, but only when the user clicked.
+            if userClick { NSWorkspace.shared.open(url) }
+            decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard navigationResponse.isForMainFrame else {
+            decisionHandler(.allow)
+            return
+        }
+        if let http = navigationResponse.response as? HTTPURLResponse,
+           let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
+           disposition.lowercased().hasPrefix("attachment") {
+            decisionHandler(.download)
+            return
+        }
+        decisionHandler(navigationResponse.canShowMIMEType ? .allow : .download)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        fetchIconIfNeeded()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        NSLog("IMquisitor: web content process of \(config.name) terminated, reloading")
+        reload()
+    }
+}
+
+// MARK: - WKUIDelegate
+
+extension ServiceSession: WKUIDelegate {
+    func webView(_ webView: WKWebView,
+                 createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        createWebView(configuration: configuration, navigationAction: navigationAction, features: windowFeatures)
+    }
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = config.name
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = config.name
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+    }
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = config.name
+        alert.informativeText = prompt
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = defaultText ?? ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        completionHandler(alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
+    }
+
+    func webView(_ webView: WKWebView,
+                 runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        if let window = webView.window {
+            panel.beginSheetModal(for: window) { response in
+                completionHandler(response == .OK ? panel.urls : nil)
+            }
+        } else {
+            completionHandler(panel.runModal() == .OK ? panel.urls : nil)
+        }
+    }
+
+    func webView(_ webView: WKWebView,
+                 requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        // Camera/microphone for voice & video calls. macOS still asks once per app.
+        decisionHandler(isInternalHost(origin.host) ? .grant : .prompt)
+    }
+}
+
+// MARK: - WKDownloadDelegate
+
+extension ServiceSession: WKDownloadDelegate {
+    func download(_ download: WKDownload,
+                  decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let destination = Self.uniqueURL(in: downloads, name: suggestedFilename)
+        downloadDestinations[ObjectIdentifier(download)] = destination
+        completionHandler(destination)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let destination = downloadDestinations.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        // Makes the Downloads stack in the Dock bounce.
+        DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"),
+                                                     object: destination.path)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadDestinations[ObjectIdentifier(download)] = nil
+        NSLog("IMquisitor: download failed: \(error.localizedDescription)")
+    }
+}
