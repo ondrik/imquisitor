@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ServiceEditor: View {
@@ -10,6 +11,11 @@ struct ServiceEditor: View {
     @State private var urlText: String
     @State private var notifications: Bool
     @State private var userAgent: String
+    @State private var username: String
+    @State private var password = ""
+    @State private var autofill: Bool
+    /// Username of the login already in the keychain (nil = none saved).
+    private let savedUsername: String?
 
     init(request: EditorRequest, model: AppModel) {
         self.request = request
@@ -21,6 +27,9 @@ struct ServiceEditor: View {
         _urlText = State(initialValue: existing?.url.absoluteString ?? kind.defaultURL)
         _notifications = State(initialValue: existing?.notifications ?? true)
         _userAgent = State(initialValue: existing?.customUserAgent ?? "")
+        _autofill = State(initialValue: existing?.autofill ?? true)
+        savedUsername = existing.flatMap { Keychain.username(for: $0.id) }
+        _username = State(initialValue: savedUsername ?? "")
     }
 
     private var isEditing: Bool { request.existing != nil }
@@ -42,21 +51,41 @@ struct ServiceEditor: View {
                 .font(.title2.bold())
 
             Form {
-                Picker("Service", selection: $kind) {
-                    ForEach(ServiceKind.allCases) { Text($0.displayName).tag($0) }
+                Section {
+                    Picker("Service", selection: $kind) {
+                        ForEach(ServiceKind.allCases) { Text($0.displayName).tag($0) }
+                    }
+                    .disabled(isEditing)
+                    TextField("Name", text: $name, prompt: Text("e.g. Discord (work)"))
+                    TextField("URL", text: $urlText, prompt: Text(kind.urlPlaceholder))
+                    Toggle("Show notifications", isOn: $notifications)
+                    TextField("Custom user agent", text: $userAgent, prompt: Text("Empty = Safari (default)"))
+                } footer: {
+                    Text(kind.hint)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .disabled(isEditing)
-                TextField("Name", text: $name, prompt: Text("e.g. Discord (work)"))
-                TextField("URL", text: $urlText, prompt: Text(kind.urlPlaceholder))
-                Toggle("Show notifications", isOn: $notifications)
-                TextField("Custom user agent", text: $userAgent, prompt: Text("Empty = Safari (default)"))
+
+                Section {
+                    TextField("Username", text: $username, prompt: Text("Optional"))
+                    SecureField("Password", text: $password,
+                                prompt: Text(savedUsername != nil ? "Saved (type to replace)" : "Optional"))
+                    Toggle("Fill in automatically on sign-in pages", isOn: $autofill)
+                    if savedUsername != nil {
+                        Button("Forget Saved Login", role: .destructive) {
+                            username = ""
+                            password = ""
+                        }
+                    }
+                } header: {
+                    Text("Login")
+                } footer: {
+                    Text("Stored in your macOS login keychain and filled only on this service's own HTTPS sites. ⇧⌘L fills it on demand.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .formStyle(.grouped)
-
-            Text(kind.hint)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
 
             HStack {
                 Spacer()
@@ -78,17 +107,48 @@ struct ServiceEditor: View {
     private func save() {
         guard let url = parsedURL else { return }
         let agent = userAgent.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = request.existing?.id ?? UUID()
+        guard saveLogin(for: id) else { return }
         if var config = request.existing {
             config.name = trimmedName
             config.url = url
             config.notifications = notifications
             config.customUserAgent = agent.isEmpty ? nil : agent
+            config.autofill = autofill
             model.update(config)
         } else {
-            model.add(ServiceConfig(kind: kind, name: trimmedName, url: url,
+            model.add(ServiceConfig(id: id, kind: kind, name: trimmedName, url: url,
                                     notifications: notifications,
-                                    customUserAgent: agent.isEmpty ? nil : agent))
+                                    customUserAgent: agent.isEmpty ? nil : agent,
+                                    autofill: autofill))
         }
         dismiss()
+    }
+
+    /// Writes the login fields to the keychain. Returns false (after telling the user) on failure.
+    private func saveLogin(for id: UUID) -> Bool {
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        if user.isEmpty {
+            if savedUsername != nil { Keychain.delete(id) }
+            return true
+        }
+        var newPassword = password
+        if newPassword.isEmpty {
+            guard savedUsername != nil else {
+                return store(Credential(username: user, password: ""), id)
+            }
+            if user == savedUsername { return true } // nothing changed
+            // Username changed, password kept: re-save with the stored password.
+            newPassword = Keychain.load(id)?.password ?? ""
+        }
+        return store(Credential(username: user, password: newPassword), id)
+    }
+
+    private func store(_ credential: Credential, _ id: UUID) -> Bool {
+        if Keychain.save(credential, for: id, label: trimmedName) { return true }
+        let alert = NSAlert()
+        alert.messageText = "Could not save the login to the keychain."
+        alert.runModal()
+        return false
     }
 }

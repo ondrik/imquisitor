@@ -118,6 +118,87 @@ enum UserScripts {
     })();
     """#
 
+    /// Login-form detection and filling. Runs in an isolated content world, so the
+    /// page's own scripts can neither call `__imqFill` nor post to `imqAutofill`.
+    /// Swift only answers with credentials for HTTPS frames on the service's own hosts,
+    /// and `__imqFill` re-checks the origin right before writing.
+    static let autofill = #"""
+    (function () {
+      if (window.__imqAutofill) return;
+      window.__imqAutofill = true;
+      var bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.imqAutofill;
+      if (!bridge) return;
+      var announced = new WeakSet();
+
+      function visible(el) {
+        if (el.disabled || el.readOnly) return false;
+        var r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        var s = getComputedStyle(el);
+        return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity) > 0.05;
+      }
+      function passwordField() {
+        return Array.prototype.find.call(document.querySelectorAll('input[type=password]'), function (el) {
+          return visible(el) && !/new-password/.test(el.getAttribute('autocomplete') || '');
+        }) || null;
+      }
+      function usernameField(pw) {
+        var sel = 'input[autocomplete~="username"], input[type=email], input[name*="user" i], input[name*="login" i], ' +
+                  'input[name*="email" i], input[id*="user" i], input[id*="email" i], input#identifierId';
+        var candidates = Array.prototype.filter.call(document.querySelectorAll(sel), function (el) {
+          return visible(el) && ['password', 'hidden', 'search', 'checkbox', 'radio'].indexOf(el.type) === -1;
+        });
+        if (pw && pw.form) {
+          var sameForm = candidates.filter(function (el) { return el.form === pw.form; });
+          if (sameForm.length) return sameForm[0];
+        }
+        return candidates[0] || null;
+      }
+      function isLoginPage() {
+        return /(^|\.)accounts\.|login|signin|sign-in|sign_in/i.test(location.hostname + location.pathname);
+      }
+      function scan(force) {
+        var pw = passwordField();
+        var user = usernameField(pw);
+        var usernameStep = user && /username/.test(user.getAttribute('autocomplete') || '');
+        if (!pw && !usernameStep && !(force && user)) return;
+        if (!force) {
+          if (!isLoginPage()) return;
+          if (!((pw && !announced.has(pw)) || (user && !announced.has(user)))) return;
+        }
+        if (pw) announced.add(pw);
+        if (user) announced.add(user);
+        bridge.postMessage({ type: 'loginForm', force: !!force });
+      }
+      function setValue(el, value) {
+        el.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+
+      window.__imqFill = function (args) {
+        if (location.origin !== args.origin) return false;
+        var pw = passwordField();
+        var user = usernameField(pw);
+        var filled = false;
+        if (user && args.username && (args.force || !user.value)) { setValue(user, args.username); filled = true; }
+        if (pw && args.password && (args.force || !pw.value)) { setValue(pw, args.password); filled = true; }
+        if (pw) pw.focus(); else if (user) user.focus();
+        return filled;
+      };
+      window.__imqRequestFill = function () { scan(true); };
+
+      var pending = null;
+      new MutationObserver(function () {
+        if (pending) return;
+        pending = setTimeout(function () { pending = null; scan(false); }, 300);
+      }).observe(document.documentElement, { subtree: true, childList: true, attributes: true,
+                                             attributeFilter: ['type', 'style', 'class', 'hidden'] });
+      scan(false);
+    })();
+    """#
+
     /// Returns the URL of the best icon the page declares.
     static let iconFinder = #"""
     (function () {

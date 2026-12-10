@@ -23,6 +23,9 @@ final class ServiceSession: NSObject {
     /// Without it, some sites (notably Google sign-in) treat the view as an embedded browser.
     static let safariSuffix = "Version/18.0 Safari/605.1.15"
 
+    /// Isolated JS world for login autofill, unreachable from the page's own scripts.
+    static let autofillWorld = WKContentWorld.world(name: "IMquisitorAutofill")
+
     private(set) var config: ServiceConfig
     let webView: WKWebView
     weak var model: AppModel?
@@ -53,12 +56,17 @@ final class ServiceSession: NSObject {
         contentController.addUserScript(WKUserScript(source: UserScripts.unreadCounter,
                                                      injectionTime: .atDocumentEnd,
                                                      forMainFrameOnly: true))
+        contentController.addUserScript(WKUserScript(source: UserScripts.autofill,
+                                                     injectionTime: .atDocumentEnd,
+                                                     forMainFrameOnly: false,
+                                                     in: Self.autofillWorld))
         configuration.userContentController = contentController
 
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
 
         contentController.add(WeakScriptHandler(self), name: "imq")
+        contentController.add(WeakScriptHandler(self), contentWorld: Self.autofillWorld, name: "imqAutofill")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -172,6 +180,34 @@ final class ServiceSession: NSObject {
         }
     }
 
+    // MARK: Login autofill
+
+    /// Asks the page (main frame) to report its login form; answered in `fillLogin`.
+    func requestFill() {
+        guard Keychain.username(for: config.id) != nil else {
+            NSSound.beep()
+            return
+        }
+        webView.evaluateJavaScript("window.__imqRequestFill && window.__imqRequestFill()",
+                                   in: nil, in: Self.autofillWorld) { _ in }
+    }
+
+    private func fillLogin(for message: WKScriptMessage, force: Bool) {
+        guard force || config.autofill else { return }
+        let origin = message.frameInfo.securityOrigin
+        // Never hand credentials to a foreign or unencrypted page.
+        guard origin.protocol == "https", isInternalHost(origin.host) else { return }
+        guard let credential = Keychain.load(config.id) else { return }
+        let originString = origin.port == 0 ? "https://\(origin.host)" : "https://\(origin.host):\(origin.port)"
+        let args: [String: Any] = ["origin": originString, "username": credential.username,
+                                   "password": credential.password, "force": force]
+        guard let data = try? JSONSerialization.data(withJSONObject: args),
+              let json = String(data: data, encoding: .utf8) else { return }
+        let target = message.webView ?? webView
+        target.evaluateJavaScript("window.__imqFill && window.__imqFill(\(json))",
+                                  in: message.frameInfo, in: Self.autofillWorld) { _ in }
+    }
+
     // MARK: Icon
 
     private func fetchIconIfNeeded() {
@@ -214,6 +250,12 @@ extension ServiceSession: WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let payload = message.body as? [String: Any],
               let type = payload["type"] as? String else { return }
+        if message.name == "imqAutofill" {
+            if type == "loginForm" {
+                fillLogin(for: message, force: (payload["force"] as? NSNumber)?.boolValue ?? false)
+            }
+            return
+        }
         switch type {
         case "unread":
             let direct = (payload["direct"] as? NSNumber)?.intValue ?? 0

@@ -132,6 +132,7 @@ final class AppModel: ObservableObject {
         unread[id] = nil
         icons[id] = nil
         Storage.deleteIcon(id)
+        Keychain.delete(id)
         save()
         updateDockBadge()
         if selectedID == id {
@@ -158,6 +159,8 @@ final class AppModel: ObservableObject {
     func goHome(_ id: UUID) {
         sessions[id]?.goHome()
     }
+
+    func fillLogin() { selectedSession?.requestFill() }
 
     func goBack() { selectedSession?.webView.goBack() }
     func goForward() { selectedSession?.webView.goForward() }

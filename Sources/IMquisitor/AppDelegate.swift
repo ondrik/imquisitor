@@ -221,6 +221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         addItem(to: servicesMenu, "Add Service…", #selector(addService(_:)), "n")
         addItem(to: servicesMenu, "Edit Service…", #selector(editService(_:)), "e")
         addItem(to: servicesMenu, "Remove Service…", #selector(removeService(_:)), "")
+        addItem(to: servicesMenu, "Fill Saved Login", #selector(fillLogin(_:)), "l")
+            .keyEquivalentModifierMask = [.command, .shift]
         servicesMenu.addItem(.separator())
         for (index, service) in model.services.enumerated() {
             let item = addItem(to: servicesMenu, service.name, #selector(selectService(_:)), index < 9 ? "\(index + 1)" : "")
@@ -288,6 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func nextService(_ sender: Any?) { model.selectRelative(1) }
     @objc private func previousService(_ sender: Any?) { model.selectRelative(-1) }
     @objc private func nextUnread(_ sender: Any?) { model.selectNextUnread() }
+    @objc private func fillLogin(_ sender: Any?) { model.fillLogin() }
     @objc private func toggleDoNotDisturb(_ sender: Any?) { model.doNotDisturb.toggle() }
 }
 
@@ -314,6 +317,7 @@ extension AppDelegate: NSMenuItemValidation {
             item.state = model.doNotDisturb ? .on : .off
             return true
         case #selector(editService(_:)), #selector(removeService(_:)), #selector(reloadService(_:)),
+             #selector(fillLogin(_:)),
              #selector(zoomIn(_:)), #selector(zoomOut(_:)), #selector(zoomReset(_:)):
             return model.selectedID != nil
         case #selector(goBack(_:)):

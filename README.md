@@ -15,6 +15,11 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - Clicked links that leave the service open in your default browser. Sign-in popups stay in the app.
 - Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`, or ⌘ + scroll wheel) are supported.
 - Per-service custom user agent. The default makes WebKit identify as Safari.
+- **Saved logins**: an optional username and password per service, stored in your macOS login
+  keychain and set in the service's Edit sheet. On sign-in pages the form is filled in
+  automatically, and `⇧⌘L` fills it on demand. Filling happens only in HTTPS frames on the
+  service's own hosts. The fill script runs in an isolated JavaScript world, so the page's own
+  scripts cannot trigger it.
 
 ## Requirements
 
@@ -65,7 +70,13 @@ require an app bundle.
   helps; if not, set a full Safari UA string for that service.
 - **Unread detection** is title-based. It works for Discord and Zulip. Google Chat may need a
   service-specific rule (see `UserScripts.unreadCounter`).
-- **Screen sharing** in calls and **passkeys** are limited in `WKWebView`.
+- **Screen sharing** in calls is limited in `WKWebView`.
+- **Passkeys and Safari/Passwords-app autofill** are not available: macOS reserves them for real
+  browsers and for apps the website itself has registered. Use a password with 2FA, Discord's QR
+  login, or the saved-login feature above.
+- **Saved logins and rebuilds**: with ad-hoc signing (the default), every rebuild looks like a new
+  app to the keychain, so macOS asks once again for access to the saved login. Click "Always Allow"
+  to stop the prompts until the next rebuild.
 
 ## Ideas / roadmap
 

@@ -9,9 +9,12 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
     var notifications: Bool
     var customUserAgent: String?
     var zoom: Double?
+    /// Fill the saved login (see Keychain) automatically on sign-in pages.
+    var autofill: Bool
 
     init(id: UUID = UUID(), kind: ServiceKind, name: String, url: URL,
-         notifications: Bool = true, customUserAgent: String? = nil, zoom: Double? = nil) {
+         notifications: Bool = true, customUserAgent: String? = nil, zoom: Double? = nil,
+         autofill: Bool = true) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -19,10 +22,11 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         self.notifications = notifications
         self.customUserAgent = customUserAgent
         self.zoom = zoom
+        self.autofill = autofill
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, name, url, notifications, customUserAgent, zoom
+        case id, kind, name, url, notifications, customUserAgent, zoom, autofill
     }
 
     // Tolerant decoding so that older/newer config files keep loading.
@@ -35,6 +39,7 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? true
         customUserAgent = try c.decodeIfPresent(String.self, forKey: .customUserAgent)
         zoom = try c.decodeIfPresent(Double.self, forKey: .zoom)
+        autofill = try c.decodeIfPresent(Bool.self, forKey: .autofill) ?? true
     }
 
     var internalHosts: [String] {
