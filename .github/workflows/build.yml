@@ -2,20 +2,16 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
-      - name: Toolchain
-        run: |
-          xcodebuild -version
-          swift --version
 
       - name: Build app (universal)
         run: UNIVERSAL=1 ./scripts/make-app.sh
