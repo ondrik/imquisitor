@@ -13,7 +13,7 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - **Do Not Disturb** toggle (`⇧⌘D` or the bell in the sidebar), and per-service notification switches.
 - **Runs in the background**: closing the window only hides it, and services keep receiving messages.
 - Clicked links that leave the service open in your default browser. Sign-in popups stay in the app.
-- Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`) are supported.
+- Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`, or ⌘ + scroll wheel) are supported.
 - Per-service custom user agent. The default makes WebKit identify as Safari.
 
 ## Requirements

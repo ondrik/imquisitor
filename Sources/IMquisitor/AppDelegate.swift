@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var container: WebContainerView!
     private let servicesMenu = NSMenu(title: "Services")
     private var keyMonitor: Any?
+    private var scrollMonitor: Any?
+    private var zoomScrollAccumulator: CGFloat = 0
     private var cancellables = Set<AnyCancellable>()
 
     override init() {
@@ -118,6 +120,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   let self, event.window === self.window else { return event }
             self.model.selectRelative(flags.contains(.shift) ? -1 : 1)
             return nil
+        }
+
+        // ⌘ + scroll wheel (or two-finger scroll) over the web view zooms it.
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, event.window === self.window,
+                  event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
+                  self.container.bounds.contains(self.container.convert(event.locationInWindow, from: nil))
+            else { return event }
+            self.handleZoomScroll(event)
+            return nil
+        }
+    }
+
+    private func handleZoomScroll(_ event: NSEvent) {
+        // Work in physical direction: wheel/fingers away from you = zoom in,
+        // regardless of the "natural scrolling" setting.
+        var delta = event.scrollingDeltaY
+        if event.isDirectionInvertedFromDevice { delta = -delta }
+        guard delta != 0 else { return }
+
+        if !event.hasPreciseScrollingDeltas {
+            // Mouse wheel: one notch = one zoom step.
+            model.zoom(by: delta > 0 ? 1.1 : 1 / 1.1)
+            return
+        }
+        // Trackpad / smooth-scrolling mice send many small deltas: accumulate them.
+        if event.phase == .began { zoomScrollAccumulator = 0 }
+        zoomScrollAccumulator += delta
+        let step: CGFloat = 25
+        while abs(zoomScrollAccumulator) >= step {
+            model.zoom(by: zoomScrollAccumulator > 0 ? 1.1 : 1 / 1.1)
+            zoomScrollAccumulator -= zoomScrollAccumulator > 0 ? step : -step
         }
     }
 
