@@ -15,6 +15,9 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - Clicked links that leave the service open in your default browser. Sign-in popups stay in the app.
 - Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`, or ⌘ + scroll wheel) are supported.
 - Per-service custom user agent. The default makes WebKit identify as Safari.
+- **Custom icons**: give a service your own sidebar icon, e.g. to tell several Zulip servers
+  apart. Use "Choose Image…" or drag an image onto the preview in the Edit sheet, or
+  right-click the icon → "Choose Icon…". "Use Website Icon" switches back.
 - **Saved logins**: an optional username and password per service, stored in your macOS login
   keychain and set in the service's Edit sheet. On sign-in pages the form is filled in
   automatically, and `⇧⌘L` fills it on demand. Filling happens only in HTTPS frames on the
@@ -47,7 +50,7 @@ require an app bundle.
 ## Where things are stored
 
 - Service list: `~/Library/Application Support/IMquisitor/services.json`
-- Cached icons: `~/Library/Application Support/IMquisitor/icons/`
+- Icons: `~/Library/Application Support/IMquisitor/icons/` (`<id>.png` = website icon, `<id>.custom.png` = your own)
 - Cookies and site data: one WebKit data store per service. It is deleted when the service is removed.
 
 ## Code map

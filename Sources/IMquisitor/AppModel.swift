@@ -30,7 +30,8 @@ final class AppModel: ObservableObject {
         let saved = UserDefaults.standard.string(forKey: Keys.selected).flatMap(UUID.init(uuidString:))
         selectedID = loaded.first(where: { $0.id == saved })?.id ?? loaded.first?.id
         for service in loaded {
-            if let icon = Storage.loadIcon(service.id) { icons[service.id] = icon }
+            let icon = service.customIcon ? Storage.loadCustomIcon(service.id) : Storage.loadIcon(service.id)
+            if let icon { icons[service.id] = icon }
         }
     }
 
@@ -183,10 +184,29 @@ final class AppModel: ObservableObject {
         updateDockBadge()
     }
 
+    /// Icon found on the website. Cached even when a custom icon hides it.
     func setIcon(_ image: NSImage, for id: UUID) {
-        guard service(id) != nil else { return }
-        icons[id] = image
+        guard let config = service(id) else { return }
         Storage.saveIcon(image, for: id)
+        if !config.customIcon { icons[id] = image }
+    }
+
+    /// Sets a user-chosen sidebar icon, or (nil) goes back to the website's icon.
+    func setCustomIcon(_ image: NSImage?, for id: UUID) {
+        guard let index = services.firstIndex(where: { $0.id == id }) else { return }
+        if let image, let stored = Storage.saveCustomIcon(image, for: id) {
+            services[index].customIcon = true
+            icons[id] = stored
+        } else {
+            Storage.deleteCustomIcon(id)
+            services[index].customIcon = false
+            icons[id] = Storage.loadIcon(id)
+        }
+        save()
+    }
+
+    func chooseCustomIcon(for id: UUID) {
+        if let image = Storage.chooseImage() { setCustomIcon(image, for: id) }
     }
 
     private func updateDockBadge() {

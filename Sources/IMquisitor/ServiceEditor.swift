@@ -14,6 +14,9 @@ struct ServiceEditor: View {
     @State private var username: String
     @State private var password = ""
     @State private var autofill: Bool
+    /// User-chosen icon (nil = use the website's icon).
+    @State private var customImage: NSImage?
+    @State private var iconChanged = false
     /// Username of the login already in the keychain (nil = none saved).
     private let savedUsername: String?
 
@@ -28,11 +31,22 @@ struct ServiceEditor: View {
         _notifications = State(initialValue: existing?.notifications ?? true)
         _userAgent = State(initialValue: existing?.customUserAgent ?? "")
         _autofill = State(initialValue: existing?.autofill ?? true)
+        _customImage = State(initialValue: existing.flatMap { $0.customIcon ? Storage.loadCustomIcon($0.id) : nil })
         savedUsername = existing.flatMap { Keychain.username(for: $0.id) }
         _username = State(initialValue: savedUsername ?? "")
     }
 
     private var isEditing: Bool { request.existing != nil }
+
+    private var previewIcon: NSImage? {
+        if let customImage { return customImage }
+        return request.existing.flatMap { Storage.loadIcon($0.id) }
+    }
+
+    private func setCustomImage(_ image: NSImage?) {
+        customImage = image
+        iconChanged = true
+    }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -60,6 +74,25 @@ struct ServiceEditor: View {
                     TextField("URL", text: $urlText, prompt: Text(kind.urlPlaceholder))
                     Toggle("Show notifications", isOn: $notifications)
                     TextField("Custom user agent", text: $userAgent, prompt: Text("Empty = Safari (default)"))
+                    LabeledContent("Icon") {
+                        HStack(spacing: 10) {
+                            ServiceIcon(name: name, icon: previewIcon)
+                                .frame(width: 40, height: 40)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .dropDestination(for: URL.self) { urls, _ in
+                                    guard let url = urls.first, let image = NSImage(contentsOf: url) else { return false }
+                                    setCustomImage(image)
+                                    return true
+                                }
+                                .help("Drop an image here")
+                            Button("Choose Image…") {
+                                if let image = Storage.chooseImage() { setCustomImage(image) }
+                            }
+                            if customImage != nil {
+                                Button("Use Website Icon") { setCustomImage(nil) }
+                            }
+                        }
+                    }
                 } footer: {
                     Text(kind.hint)
                         .foregroundStyle(.secondary)
@@ -122,6 +155,7 @@ struct ServiceEditor: View {
                                     customUserAgent: agent.isEmpty ? nil : agent,
                                     autofill: autofill))
         }
+        if iconChanged { model.setCustomIcon(customImage, for: id) }
         dismiss()
     }
 

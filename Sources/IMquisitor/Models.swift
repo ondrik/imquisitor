@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// A configured service instance (e.g. "Discord (work)"), persisted to disk.
 struct ServiceConfig: Codable, Identifiable, Equatable {
@@ -11,10 +12,12 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
     var zoom: Double?
     /// Fill the saved login (see Keychain) automatically on sign-in pages.
     var autofill: Bool
+    /// The sidebar shows a user-chosen image instead of the site's icon.
+    var customIcon: Bool
 
     init(id: UUID = UUID(), kind: ServiceKind, name: String, url: URL,
          notifications: Bool = true, customUserAgent: String? = nil, zoom: Double? = nil,
-         autofill: Bool = true) {
+         autofill: Bool = true, customIcon: Bool = false) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -23,10 +26,11 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         self.customUserAgent = customUserAgent
         self.zoom = zoom
         self.autofill = autofill
+        self.customIcon = customIcon
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, name, url, notifications, customUserAgent, zoom, autofill
+        case id, kind, name, url, notifications, customUserAgent, zoom, autofill, customIcon
     }
 
     // Tolerant decoding so that older/newer config files keep loading.
@@ -40,6 +44,7 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         customUserAgent = try c.decodeIfPresent(String.self, forKey: .customUserAgent)
         zoom = try c.decodeIfPresent(Double.self, forKey: .zoom)
         autofill = try c.decodeIfPresent(Bool.self, forKey: .autofill) ?? true
+        customIcon = try c.decodeIfPresent(Bool.self, forKey: .customIcon) ?? false
     }
 
     var internalHosts: [String] {
@@ -114,5 +119,62 @@ enum Storage {
 
     static func deleteIcon(_ id: UUID) {
         try? FileManager.default.removeItem(at: iconURL(id))
+        deleteCustomIcon(id)
+    }
+
+    // MARK: Custom (user-chosen) icons
+
+    private static func customIconURL(_ id: UUID) -> URL {
+        iconsDirectory.appendingPathComponent("\(id.uuidString).custom.png")
+    }
+
+    static func loadCustomIcon(_ id: UUID) -> NSImage? {
+        NSImage(contentsOf: customIconURL(id))
+    }
+
+    /// Scales the image to fit 256×256 px, stores it as PNG and returns the stored image.
+    static func saveCustomIcon(_ image: NSImage, for id: UUID) -> NSImage? {
+        guard let png = pngData(image, maxPixels: 256) else { return nil }
+        do {
+            try png.write(to: customIconURL(id), options: .atomic)
+        } catch {
+            NSLog("IMquisitor: cannot save custom icon: \(error)")
+            return nil
+        }
+        return NSImage(data: png)
+    }
+
+    static func deleteCustomIcon(_ id: UUID) {
+        try? FileManager.default.removeItem(at: customIconURL(id))
+    }
+
+    private static func pngData(_ image: NSImage, maxPixels: CGFloat) -> Data? {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = min(maxPixels / size.width, maxPixels / size.height)
+        let width = max(Int((size.width * scale).rounded()), 1)
+        let height = max(Int((size.height * scale).rounded()), 1)
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        context.imageInterpolation = .high
+        image.draw(in: NSRect(x: 0, y: 0, width: width, height: height),
+                   from: .zero, operation: .copy, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    /// Lets the user pick an image file. Returns nil when cancelled or unreadable.
+    @MainActor
+    static func chooseImage() -> NSImage? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose an icon for the service"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return NSImage(contentsOf: url)
     }
 }

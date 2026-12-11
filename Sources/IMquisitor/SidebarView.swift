@@ -104,6 +104,10 @@ private struct ServiceButton: View {
             Button("Reload") { model.reload(service.id) }
             Button("Go to Start Page") { model.goHome(service.id) }
             Button("Edit…") { model.editorRequest = EditorRequest(existing: service) }
+            Button("Choose Icon…") { model.chooseCustomIcon(for: service.id) }
+            if service.customIcon {
+                Button("Use Website Icon") { model.setCustomIcon(nil, for: service.id) }
+            }
             Divider()
             Button("Move Up") { model.move(service.id, by: -1) }.disabled(index == 0)
             Button("Move Down") { model.move(service.id, by: 1) }.disabled(index == count - 1)
