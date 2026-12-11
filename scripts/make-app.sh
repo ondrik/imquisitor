@@ -27,8 +27,18 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/IMquisitor" "$APP/Contents/MacOS/IMquisitor"
 cp Support/Info.plist "$APP/Contents/Info.plist"
-if [[ -f Support/AppIcon.icns ]]; then
-    cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# App icon: Support/AppIcon.png (1024×1024, transparent margins per Apple's icon grid)
+# is converted into an .icns with all required sizes.
+if [[ -f Support/AppIcon.png ]]; then
+    ICONSET="build/AppIcon.iconset"
+    rm -rf "$ICONSET"
+    mkdir -p "$ICONSET"
+    for size in 16 32 128 256 512; do
+        sips -z "$size" "$size" Support/AppIcon.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+        double=$((size * 2))
+        sips -z "$double" "$double" Support/AppIcon.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 fi
 
 codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP"
