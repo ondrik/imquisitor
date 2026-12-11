@@ -105,6 +105,7 @@ private struct ServiceButton: View {
             Button("Go to Start Page") { model.goHome(service.id) }
             Button("Edit…") { model.editorRequest = EditorRequest(existing: service) }
             Button("Choose Icon…") { model.chooseCustomIcon(for: service.id) }
+            Button("Icon from Link…") { model.chooseCustomIconFromURL(for: service.id) }
             if service.customIcon {
                 Button("Use Website Icon") { model.setCustomIcon(nil, for: service.id) }
             }

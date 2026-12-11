@@ -167,6 +167,25 @@ enum Storage {
         return rep.representation(using: .png, properties: [:])
     }
 
+    /// Parses what the user typed as an image address ("example.com/logo.png" gets https://).
+    static func imageURL(from text: String) -> URL? {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        if !t.contains(":") { t = "https://" + t }
+        guard let url = URL(string: t), let scheme = url.scheme?.lowercased(),
+              ["http", "https", "data", "file"].contains(scheme) else { return nil }
+        return url
+    }
+
+    /// Downloads (or reads) an image. Returns nil if it is not a readable image.
+    static func loadImage(from url: URL) async -> NSImage? {
+        if url.isFileURL { return NSImage(contentsOf: url) }
+        guard let (data, response) = try? await URLSession.shared.data(from: url) else { return nil }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
+        guard let image = NSImage(data: data), image.isValid, image.size.width > 0 else { return nil }
+        return image
+    }
+
     /// Lets the user pick an image file. Returns nil when cancelled or unreadable.
     @MainActor
     static func chooseImage() -> NSImage? {

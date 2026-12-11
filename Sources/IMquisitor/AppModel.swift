@@ -209,6 +209,42 @@ final class AppModel: ObservableObject {
         if let image = Storage.chooseImage() { setCustomIcon(image, for: id) }
     }
 
+    /// Asks for an image address and uses the downloaded image as the service's icon.
+    func chooseCustomIconFromURL(for id: UUID) {
+        guard let config = service(id) else { return }
+        let alert = NSAlert()
+        alert.messageText = "Icon for “\(config.name)” from a link"
+        alert.informativeText = "Enter the address of an image (PNG, JPEG, SVG, ICO, …)."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
+        field.placeholderString = "https://example.com/logo.png"
+        if let clip = NSPasteboard.general.string(forType: .string), clip.lowercased().hasPrefix("http") {
+            field.stringValue = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.addButton(withTitle: "Use Image")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard let url = Storage.imageURL(from: field.stringValue) else {
+            Self.showIconError("That is not a valid image address.")
+            return
+        }
+        Task { @MainActor in
+            if let image = await Storage.loadImage(from: url) {
+                self.setCustomIcon(image, for: id)
+            } else {
+                Self.showIconError("Could not load an image from \(url.absoluteString).")
+            }
+        }
+    }
+
+    static func showIconError(_ text: String) {
+        let alert = NSAlert()
+        alert.messageText = "Cannot use this icon"
+        alert.informativeText = text
+        alert.runModal()
+    }
+
     private func updateDockBadge() {
         let values = services.compactMap { unread[$0.id] }
         let total = values.reduce(0) { $0 + $1.direct }

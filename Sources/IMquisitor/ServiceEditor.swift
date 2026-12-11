@@ -17,6 +17,9 @@ struct ServiceEditor: View {
     /// User-chosen icon (nil = use the website's icon).
     @State private var customImage: NSImage?
     @State private var iconChanged = false
+    @State private var iconLink = ""
+    @State private var iconLoading = false
+    @State private var iconError: String?
     /// Username of the login already in the keychain (nil = none saved).
     private let savedUsername: String?
 
@@ -46,6 +49,29 @@ struct ServiceEditor: View {
     private func setCustomImage(_ image: NSImage?) {
         customImage = image
         iconChanged = true
+    }
+
+    private func loadIconFromLink() {
+        guard let url = Storage.imageURL(from: iconLink) else {
+            iconError = "Not a valid image address."
+            return
+        }
+        loadIcon(from: url)
+    }
+
+    private func loadIcon(from url: URL) {
+        iconError = nil
+        iconLoading = true
+        Task { @MainActor in
+            let image = await Storage.loadImage(from: url)
+            iconLoading = false
+            if let image {
+                setCustomImage(image)
+                iconLink = ""
+            } else {
+                iconError = "Could not load an image from that address."
+            }
+        }
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -80,16 +106,35 @@ struct ServiceEditor: View {
                                 .frame(width: 40, height: 40)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 .dropDestination(for: URL.self) { urls, _ in
-                                    guard let url = urls.first, let image = NSImage(contentsOf: url) else { return false }
-                                    setCustomImage(image)
+                                    guard let url = urls.first else { return false }
+                                    loadIcon(from: url)
                                     return true
                                 }
-                                .help("Drop an image here")
+                                .help("Drop an image file or an image from a browser here")
                             Button("Choose Image…") {
                                 if let image = Storage.chooseImage() { setCustomImage(image) }
                             }
                             if customImage != nil {
                                 Button("Use Website Icon") { setCustomImage(nil) }
+                            }
+                        }
+                    }
+                    LabeledContent("Icon from link") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                TextField("Icon from link", text: $iconLink,
+                                          prompt: Text("https://example.com/logo.png"))
+                                    .labelsHidden()
+                                    .onSubmit(loadIconFromLink)
+                                if iconLoading {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Button("Load", action: loadIconFromLink)
+                                        .disabled(iconLink.trimmingCharacters(in: .whitespaces).isEmpty)
+                                }
+                            }
+                            if let iconError {
+                                Text(iconError).font(.caption).foregroundStyle(.red)
                             }
                         }
                     }

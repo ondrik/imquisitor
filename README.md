@@ -16,8 +16,9 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`, or ⌘ + scroll wheel) are supported.
 - Per-service custom user agent. The default makes WebKit identify as Safari.
 - **Custom icons**: give a service your own sidebar icon, e.g. to tell several Zulip servers
-  apart. Use "Choose Image…" or drag an image onto the preview in the Edit sheet, or
-  right-click the icon → "Choose Icon…". "Use Website Icon" switches back.
+  apart. In the Edit sheet, use "Choose Image…", paste an image address into "Icon from
+  link", or drag an image file or a browser image onto the preview. You can also right-click
+  the icon → "Choose Icon…" / "Icon from Link…". "Use Website Icon" switches back.
 - **Saved logins**: an optional username and password per service, stored in your macOS login
   keychain and set in the service's Edit sheet. On sign-in pages the form is filled in
   automatically, and `⇧⌘L` fills it on demand. Filling happens only in HTTPS frames on the
