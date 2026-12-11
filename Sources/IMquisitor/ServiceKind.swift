@@ -6,6 +6,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
     case discord
     case zulip
     case googleChat
+    case instagram
     case custom
 
     var id: String { rawValue }
@@ -15,6 +16,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .discord: return "Discord"
         case .zulip: return "Zulip"
         case .googleChat: return "Google Chat"
+        case .instagram: return "Instagram"
         case .custom: return "Custom"
         }
     }
@@ -24,6 +26,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .discord: return "https://discord.com/app"
         case .googleChat: return "https://chat.google.com/"
+        case .instagram: return "https://www.instagram.com/direct/inbox/"
         case .zulip, .custom: return ""
         }
     }
@@ -43,6 +46,8 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
             return "Enter your Zulip organization URL, e.g. https://chat.zulip.org."
         case .googleChat:
             return "If Google refuses the sign-in (\"browser may not be secure\"), try a full Safari user agent below."
+        case .instagram:
+            return "Opens Instagram's direct messages. Log in with your Instagram username and password; \"Log in with Facebook\" opens in your browser."
         case .custom:
             return "Any web app. Unread counts are read from the page title, e.g. \"(3) Inbox\"."
         }
@@ -57,6 +62,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .googleChat:
             // workspace.google.com: where chat.google.com sends signed-out users ("Sign in" button).
             return ["chat.google.com", "mail.google.com", "accounts.google.com", "workspace.google.com"]
+        case .instagram: return ["instagram.com"]
         case .zulip, .custom: return []
         }
     }
@@ -66,7 +72,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
     var authHosts: [String] {
         switch self {
         case .googleChat: return ["accounts.google.com"]
-        case .discord, .zulip, .custom: return []
+        case .discord, .zulip, .instagram, .custom: return []
         }
     }
 }
