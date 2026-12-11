@@ -54,8 +54,19 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
     var extraInternalHosts: [String] {
         switch self {
         case .discord: return ["discord.com"]
-        case .googleChat: return ["chat.google.com", "mail.google.com", "accounts.google.com"]
+        case .googleChat:
+            // workspace.google.com: where chat.google.com sends signed-out users ("Sign in" button).
+            return ["chat.google.com", "mail.google.com", "accounts.google.com", "workspace.google.com"]
         case .zulip, .custom: return []
+        }
+    }
+
+    /// Sign-in hosts. A clicked link to them always opens in the service's own view,
+    /// even if the page asks for a new tab, so that the login cookies end up in the app.
+    var authHosts: [String] {
+        switch self {
+        case .googleChat: return ["accounts.google.com"]
+        case .discord, .zulip, .custom: return []
         }
     }
 }

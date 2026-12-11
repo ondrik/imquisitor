@@ -122,6 +122,11 @@ final class ServiceSession: NSObject {
         return config.internalHosts.contains { h == $0 || h.hasSuffix("." + $0) }
     }
 
+    func isAuthURL(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return config.kind.authHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
     /// Decides what to do with a request for a new window (target=_blank or window.open).
     func createWebView(configuration: WKWebViewConfiguration,
                        navigationAction: WKNavigationAction,
@@ -131,6 +136,11 @@ final class ServiceSession: NSObject {
         let userClick = navigationAction.navigationType == .linkActivated
 
         if let url, scheme == "http" || scheme == "https" {
+            // "Sign in" links that want a new tab: sign in right here instead.
+            if userClick && isAuthURL(url) {
+                webView.load(navigationAction.request)
+                return nil
+            }
             // Clicked links and foreign sites go to the default browser; script-opened
             // windows on the service's own hosts (typically sign-in popups) stay in the app.
             if userClick || !isInternal(url) {
