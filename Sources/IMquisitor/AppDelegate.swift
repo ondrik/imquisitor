@@ -286,14 +286,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings(_ sender: Any?) { showSettings() }
 
     @objc private func addService(_ sender: Any?) {
-        showWindow()
-        model.editorRequest = EditorRequest(existing: nil)
+        model.requestEditor(nil)
     }
 
     @objc private func editService(_ sender: Any?) {
         guard let service = model.selectedService else { return }
-        showWindow()
-        model.editorRequest = EditorRequest(existing: service)
+        model.requestEditor(service)
     }
 
     @objc private func removeService(_ sender: Any?) {

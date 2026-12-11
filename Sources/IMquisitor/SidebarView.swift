@@ -59,9 +59,6 @@ struct SidebarView: View {
         .overlay(alignment: .trailing) {
             Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
         }
-        .sheet(item: $model.editorRequest) { request in
-            ServiceEditor(request: request, model: model)
-        }
     }
 }
 
@@ -110,9 +107,12 @@ private struct ServiceButton: View {
             ServiceIcon(name: service.name, icon: icon)
                 .frame(width: 40, height: 40)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .opacity(selected || hovering ? 1 : 0.7)
+                .saturation(service.enabled ? 1 : 0)
+                .opacity(service.enabled ? (selected || hovering ? 1 : 0.7) : (selected || hovering ? 0.55 : 0.35))
                 .overlay(alignment: .topTrailing) {
-                    UnreadBadge(unread: unread).offset(x: 7, y: -6)
+                    if service.enabled {
+                        UnreadBadge(unread: unread).offset(x: 7, y: -6)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .leading) {
@@ -127,11 +127,14 @@ private struct ServiceButton: View {
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: selected)
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .help(index < 9 ? "\(service.name)  (⌘\(index + 1))" : service.name)
+        .help((index < 9 ? "\(service.name)  (⌘\(index + 1))" : service.name) + (service.enabled ? "" : " (disabled)"))
         .contextMenu {
-            Button("Reload") { model.reload(service.id) }
-            Button("Go to Start Page") { model.goHome(service.id) }
-            Button("Edit…") { model.editorRequest = EditorRequest(existing: service) }
+            if service.enabled {
+                Button("Reload") { model.reload(service.id) }
+                Button("Go to Start Page") { model.goHome(service.id) }
+            }
+            Button("Edit…") { model.requestEditor(service) }
+            Button(service.enabled ? "Disable" : "Enable") { model.setEnabled(!service.enabled, for: service.id) }
             Button("Choose Icon…") { model.chooseCustomIcon(for: service.id) }
             Button("Icon from Link…") { model.chooseCustomIconFromURL(for: service.id) }
             if service.customIcon {

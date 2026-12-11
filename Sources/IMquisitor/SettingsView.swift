@@ -87,10 +87,17 @@ private struct ServicesSettings: View {
             List(selection: $selection) {
                 ForEach(model.services) { service in
                     HStack(spacing: 10) {
+                        Toggle("Enabled", isOn: Binding(
+                            get: { service.enabled },
+                            set: { model.setEnabled($0, for: service.id) }))
+                            .labelsHidden()
+                            .toggleStyle(.checkbox)
+                            .help("Enabled")
                         ServiceIcon(name: service.name, icon: model.icons[service.id])
                             .frame(width: 22, height: 22)
                             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                         Text(service.name)
+                            .foregroundStyle(service.enabled ? .primary : .secondary)
                         Spacer()
                         Text(service.kind.displayName).foregroundStyle(.secondary)
                     }

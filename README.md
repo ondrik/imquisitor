@@ -10,6 +10,9 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - **Separate sessions**: every service has its own persistent `WKWebsiteDataStore`, so you can be signed in to several accounts of the same service.
 - **Unread badges** in the sidebar and on the Dock icon. Counts are read from the page title, e.g. `(3) Discord`; a `•` prefix means unread without a count.
 - **Native notifications**: the web Notifications API is replaced with a shim that posts macOS notifications. Clicking one opens the right service and conversation.
+- **Enable / disable** a service (right-click its icon, the editor, or Settings → Services). A
+  disabled service is not loaded and sends no notifications, but stays signed in.
+- **Add/edit opens in the main area**, like a Rambox tab, instead of a separate window.
 - **Do Not Disturb** toggle (`⇧⌘D` or the bell in the sidebar), and per-service notification switches.
 - **Settings** (⌘, or the gear at the bottom of the sidebar): open at login, notification sound,
   Dock badge, Do Not Disturb, and a service list you can reorder by dragging.

@@ -14,10 +14,13 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
     var autofill: Bool
     /// The sidebar shows a user-chosen image instead of the site's icon.
     var customIcon: Bool
+    /// Disabled services are not loaded (no web view, notifications or badges); their login is kept.
+    var enabled: Bool
 
     init(id: UUID = UUID(), kind: ServiceKind, name: String, url: URL,
          notifications: Bool = true, customUserAgent: String? = nil, zoom: Double? = nil,
-         autofill: Bool = true, customIcon: Bool = false) {
+         autofill: Bool = true, customIcon: Bool = false,
+         enabled: Bool = true) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -27,10 +30,11 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         self.zoom = zoom
         self.autofill = autofill
         self.customIcon = customIcon
+        self.enabled = enabled
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, name, url, notifications, customUserAgent, zoom, autofill, customIcon
+        case id, kind, name, url, notifications, customUserAgent, zoom, autofill, customIcon, enabled
     }
 
     // Tolerant decoding so that older/newer config files keep loading.
@@ -45,6 +49,7 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         zoom = try c.decodeIfPresent(Double.self, forKey: .zoom)
         autofill = try c.decodeIfPresent(Bool.self, forKey: .autofill) ?? true
         customIcon = try c.decodeIfPresent(Bool.self, forKey: .customIcon) ?? false
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
     }
 
     var internalHosts: [String] {

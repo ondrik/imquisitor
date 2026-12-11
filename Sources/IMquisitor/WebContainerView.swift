@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import SwiftUI
 import WebKit
 
 /// Hosts the web views of all services; only the selected one is visible.
@@ -8,11 +9,16 @@ import WebKit
 final class WebContainerView: NSView {
     private let model: AppModel
     private let placeholder = NSTextField(labelWithString: "No services yet. Press ⌘N or click + to add one.")
+    private let overlay: NSHostingView<ContentOverlay>
     private var cancellables = Set<AnyCancellable>()
 
     init(model: AppModel) {
         self.model = model
+        overlay = NSHostingView(rootView: ContentOverlay(model: model))
         super.init(frame: .zero)
+        overlay.sizingOptions = []
+        overlay.autoresizingMask = [.width, .height]
+        overlay.isHidden = true
 
         placeholder.textColor = .secondaryLabelColor
         placeholder.font = .systemFont(ofSize: 15)
@@ -24,7 +30,7 @@ final class WebContainerView: NSView {
         ])
 
         // @Published fires before the value changes; hop to the next run loop turn.
-        model.$services.combineLatest(model.$selectedID)
+        model.$services.combineLatest(model.$selectedID, model.$editorRequest)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
             .store(in: &cancellables)
@@ -51,12 +57,25 @@ final class WebContainerView: NSView {
         for view in subviews where view is WKWebView && !keep.contains(ObjectIdentifier(view)) {
             view.removeFromSuperview()
         }
-        placeholder.isHidden = !model.services.isEmpty
-        focusSelected(selectedView)
+        // Editor page or "disabled" page on top of everything.
+        let showOverlay = model.editorRequest != nil || model.selectedService?.enabled == false
+        if overlay.superview !== self || subviews.last !== overlay {
+            overlay.frame = bounds
+            addSubview(overlay, positioned: .above, relativeTo: nil)
+        }
+        let opening = showOverlay && overlay.isHidden
+        overlay.isHidden = !showOverlay
+        selectedView?.isHidden = showOverlay
+        placeholder.isHidden = !model.services.isEmpty || showOverlay
+        if opening {
+            window?.makeFirstResponder(overlay)
+        } else if !showOverlay {
+            focusSelected(selectedView)
+        }
     }
 
     func focusSelected(_ view: WKWebView? = nil) {
-        guard let window, let target = view ?? model.selectedSession?.webView else { return }
+        guard overlay.isHidden, let window, let target = view ?? model.selectedSession?.webView else { return }
         window.makeFirstResponder(target)
     }
 }

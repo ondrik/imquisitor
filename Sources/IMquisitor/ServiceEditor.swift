@@ -5,7 +5,6 @@ struct ServiceEditor: View {
     let request: EditorRequest
     let model: AppModel
 
-    @Environment(\.dismiss) private var dismiss
     @State private var kind: ServiceKind
     @State private var name: String
     @State private var urlText: String
@@ -14,6 +13,7 @@ struct ServiceEditor: View {
     @State private var username: String
     @State private var password = ""
     @State private var autofill: Bool
+    @State private var enabled: Bool
     /// User-chosen icon (nil = use the website's icon).
     @State private var customImage: NSImage?
     @State private var iconChanged = false
@@ -34,12 +34,17 @@ struct ServiceEditor: View {
         _notifications = State(initialValue: existing?.notifications ?? true)
         _userAgent = State(initialValue: existing?.customUserAgent ?? "")
         _autofill = State(initialValue: existing?.autofill ?? true)
+        _enabled = State(initialValue: existing?.enabled ?? true)
         _customImage = State(initialValue: existing.flatMap { $0.customIcon ? Storage.loadCustomIcon($0.id) : nil })
         savedUsername = existing.flatMap { Keychain.username(for: $0.id) }
         _username = State(initialValue: savedUsername ?? "")
     }
 
     private var isEditing: Bool { request.existing != nil }
+
+    private func close() {
+        model.editorRequest = nil
+    }
 
     private var previewIcon: NSImage? {
         if let customImage { return customImage }
@@ -86,12 +91,34 @@ struct ServiceEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(isEditing ? "Edit Service" : "Add Service")
-                .font(.title2.bold())
+        VStack(spacing: 0) {
+            // Header bar, like a Rambox settings tab.
+            HStack(spacing: 12) {
+                ServiceIcon(name: name, icon: previewIcon)
+                    .frame(width: 32, height: 32)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isEditing ? "Edit \(request.existing?.name ?? "Service")" : "Add Service")
+                        .font(.title2.bold())
+                    Text(isEditing ? kind.displayName : "Choose a service and where it lives")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) { close() }
+                    .keyboardShortcut(.cancelAction)
+                Button(isEditing ? "Save" : "Add") { save() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(parsedURL == nil || trimmedName.isEmpty)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+
+            Divider()
 
             Form {
                 Section {
+                    Toggle("Enabled", isOn: $enabled)
                     Picker("Service", selection: $kind) {
                         ForEach(ServiceKind.allCases) { Text($0.displayName).tag($0) }
                     }
@@ -164,18 +191,10 @@ struct ServiceEditor: View {
                 }
             }
             .formStyle(.grouped)
-
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button(isEditing ? "Save" : "Add") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(parsedURL == nil || trimmedName.isEmpty)
-            }
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(20)
-        .frame(width: 500)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onChange(of: kind) { old, new in
             if name.isEmpty || name == old.displayName { name = new.displayName }
             if urlText.isEmpty || urlText == old.defaultURL { urlText = new.defaultURL }
@@ -193,15 +212,16 @@ struct ServiceEditor: View {
             config.notifications = notifications
             config.customUserAgent = agent.isEmpty ? nil : agent
             config.autofill = autofill
+            config.enabled = enabled
             model.update(config)
         } else {
             model.add(ServiceConfig(id: id, kind: kind, name: trimmedName, url: url,
                                     notifications: notifications,
                                     customUserAgent: agent.isEmpty ? nil : agent,
-                                    autofill: autofill))
+                                    autofill: autofill, enabled: enabled))
         }
         if iconChanged { model.setCustomIcon(customImage, for: id) }
-        dismiss()
+        close()
     }
 
     /// Writes the login fields to the keychain. Returns false (after telling the user) on failure.

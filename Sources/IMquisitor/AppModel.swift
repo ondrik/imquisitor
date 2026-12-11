@@ -60,7 +60,7 @@ final class AppModel: ObservableObject {
 
     func session(for id: UUID) -> ServiceSession? {
         if let existing = sessions[id] { return existing }
-        guard let config = service(id) else { return nil }
+        guard let config = service(id), config.enabled else { return nil }
         let created = ServiceSession(config: config, model: self)
         sessions[id] = created
         return created
@@ -76,6 +76,8 @@ final class AppModel: ObservableObject {
     // MARK: Selection
 
     func select(_ id: UUID?) {
+        // Switching to a service closes the add/edit page, like leaving a tab.
+        if editorRequest != nil { editorRequest = nil }
         guard id != selectedID else { return }
         selectedID = id
         UserDefaults.standard.set(id?.uuidString, forKey: Keys.selected)
@@ -90,7 +92,14 @@ final class AppModel: ObservableObject {
         guard !services.isEmpty else { return }
         let current = services.firstIndex { $0.id == selectedID } ?? 0
         let n = services.count
-        select(services[((current + delta) % n + n) % n].id)
+        // Skip disabled services.
+        for step in 1...n {
+            let candidate = services[((current + delta * step) % n + n) % n]
+            if candidate.enabled {
+                select(candidate.id)
+                return
+            }
+        }
     }
 
     /// Cycles to the next service with unread messages, preferring direct mentions.
@@ -117,14 +126,36 @@ final class AppModel: ObservableObject {
 
     func update(_ config: ServiceConfig) {
         guard let index = services.firstIndex(where: { $0.id == config.id }) else { return }
+        let wasEnabled = services[index].enabled
         services[index] = config
         save()
-        sessions[config.id]?.apply(config, reloadIfURLChanged: true)
+        if wasEnabled != config.enabled {
+            applyEnabled(config)
+        } else {
+            sessions[config.id]?.apply(config, reloadIfURLChanged: true)
+        }
+    }
+
+    func setEnabled(_ enabled: Bool, for id: UUID) {
+        guard var config = service(id), config.enabled != enabled else { return }
+        config.enabled = enabled
+        update(config)
+    }
+
+    private func applyEnabled(_ config: ServiceConfig) {
+        if config.enabled {
+            _ = session(for: config.id)
+        } else {
+            sessions.removeValue(forKey: config.id)?.teardown()
+            unread[config.id] = nil
+            updateDockBadge()
+        }
     }
 
     /// Opens the add (nil) or edit sheet in the main window.
     func requestEditor(_ existing: ServiceConfig?) {
         showWindow?()
+        if let existing { select(existing.id) }
         editorRequest = EditorRequest(existing: existing)
     }
 
