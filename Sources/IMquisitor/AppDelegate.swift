@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var container: WebContainerView!
     private let servicesMenu = NSMenu(title: "Services")
     private var keyMonitor: Any?
+    private var settingsWindow: NSWindow?
     private var scrollMonitor: Any?
     private var zoomScrollAccumulator: CGFloat = 0
     private var cancellables = Set<AnyCancellable>()
@@ -37,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installKeyMonitor()
 
         model.showWindow = { [weak self] in self?.showWindow() }
+        model.showSettings = { [weak self] in self?.showSettings() }
         model.startSessions()
 
         model.$services
@@ -106,6 +108,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         container.focusSelected()
     }
 
+    func showSettings() {
+        if settingsWindow == nil {
+            let controller = NSHostingController(rootView: SettingsView(model: model))
+            let w = NSWindow(contentViewController: controller)
+            w.title = "IMquisitor Settings"
+            w.styleMask = [.titled, .closable]
+            w.isReleasedWhenClosed = false
+            w.center()
+            settingsWindow = w
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
     private func updateTitle() {
         window?.title = model.selectedService?.name ?? "IMquisitor"
     }
@@ -163,6 +179,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About IMquisitor",
                         action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        addItem(to: appMenu, "Settings…", #selector(openSettings(_:)), ",")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide IMquisitor", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: "Hide Others",
@@ -265,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func zoomOut(_ sender: Any?) { model.zoom(by: 1 / 1.1) }
     @objc private func zoomReset(_ sender: Any?) { model.zoom(by: nil) }
     @objc private func showMainWindow(_ sender: Any?) { showWindow() }
+    @objc private func openSettings(_ sender: Any?) { showSettings() }
 
     @objc private func addService(_ sender: Any?) {
         showWindow()

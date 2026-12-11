@@ -11,6 +11,8 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - **Unread badges** in the sidebar and on the Dock icon. Counts are read from the page title, e.g. `(3) Discord`; a `•` prefix means unread without a count.
 - **Native notifications**: the web Notifications API is replaced with a shim that posts macOS notifications. Clicking one opens the right service and conversation.
 - **Do Not Disturb** toggle (`⇧⌘D` or the bell in the sidebar), and per-service notification switches.
+- **Settings** (⌘, or the gear at the bottom of the sidebar): open at login, notification sound,
+  Dock badge, Do Not Disturb, and a service list you can reorder by dragging.
 - **Runs in the background**: closing the window only hides it, and services keep receiving messages.
 - Clicked links that leave the service open in your default browser. Sign-in popups stay in the app.
 - Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`, or ⌘ + scroll wheel) are supported.

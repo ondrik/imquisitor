@@ -12,6 +12,18 @@ final class AppModel: ObservableObject {
     @Published var doNotDisturb: Bool {
         didSet { UserDefaults.standard.set(doNotDisturb, forKey: Keys.doNotDisturb) }
     }
+    @Published var notificationSound: Bool {
+        didSet { UserDefaults.standard.set(notificationSound, forKey: Keys.notificationSound) }
+    }
+    @Published var showDockBadge: Bool {
+        didSet {
+            UserDefaults.standard.set(showDockBadge, forKey: Keys.showDockBadge)
+            updateDockBadge()
+        }
+    }
+
+    /// Set by the app delegate; opens the Settings window.
+    var showSettings: (() -> Void)?
 
     /// Set by the app delegate; brings the main window to the front.
     var showWindow: (() -> Void)?
@@ -21,12 +33,16 @@ final class AppModel: ObservableObject {
     private enum Keys {
         static let selected = "selectedService"
         static let doNotDisturb = "doNotDisturb"
+        static let notificationSound = "notificationSound"
+        static let showDockBadge = "showDockBadge"
     }
 
     init() {
         let loaded = Storage.loadServices()
         services = loaded
         doNotDisturb = UserDefaults.standard.bool(forKey: Keys.doNotDisturb)
+        notificationSound = UserDefaults.standard.object(forKey: Keys.notificationSound) as? Bool ?? true
+        showDockBadge = UserDefaults.standard.object(forKey: Keys.showDockBadge) as? Bool ?? true
         let saved = UserDefaults.standard.string(forKey: Keys.selected).flatMap(UUID.init(uuidString:))
         selectedID = loaded.first(where: { $0.id == saved })?.id ?? loaded.first?.id
         for service in loaded {
@@ -104,6 +120,17 @@ final class AppModel: ObservableObject {
         services[index] = config
         save()
         sessions[config.id]?.apply(config, reloadIfURLChanged: true)
+    }
+
+    /// Opens the add (nil) or edit sheet in the main window.
+    func requestEditor(_ existing: ServiceConfig?) {
+        showWindow?()
+        editorRequest = EditorRequest(existing: existing)
+    }
+
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        services.move(fromOffsets: source, toOffset: destination)
+        save()
     }
 
     func move(_ id: UUID, by delta: Int) {
@@ -246,6 +273,10 @@ final class AppModel: ObservableObject {
     }
 
     private func updateDockBadge() {
+        guard showDockBadge else {
+            NSApp.dockTile.badgeLabel = nil
+            return
+        }
         let values = services.compactMap { unread[$0.id] }
         let total = values.reduce(0) { $0 + $1.direct }
         if total > 0 {
@@ -263,7 +294,7 @@ final class AppModel: ObservableObject {
         // The user is looking at this service right now.
         if NSApp.isActive, NSApp.keyWindow != nil, selectedID == serviceID { return }
         Notifier.shared.post(serviceID: serviceID, serviceName: config.name, notificationID: notificationID,
-                             title: title, body: body, tag: tag, silent: silent)
+                             title: title, body: body, tag: tag, silent: silent || !notificationSound)
     }
 
     func handleNotificationClick(serviceID: UUID, notificationID: String) {

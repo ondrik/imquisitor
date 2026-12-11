@@ -18,6 +18,7 @@ struct SidebarView: View {
                                       selected: model.selectedID == service.id,
                                       model: model)
                     }
+                    AddServiceButton(model: model)
                 }
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
@@ -39,16 +40,16 @@ struct SidebarView: View {
                 .help(model.doNotDisturb ? "Notifications are off (⇧⌘D)" : "Turn notifications off (⇧⌘D)")
 
                 Button {
-                    model.editorRequest = EditorRequest(existing: nil)
+                    model.showSettings?()
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .semibold))
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 15))
                         .frame(width: 36, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("Add service (⌘N)")
+                .help("Settings (⌘,)")
             }
             .padding(.vertical, 10)
         }
@@ -61,6 +62,33 @@ struct SidebarView: View {
         .sheet(item: $model.editorRequest) { request in
             ServiceEditor(request: request, model: model)
         }
+    }
+}
+
+/// "+" tile right below the last service.
+private struct AddServiceButton: View {
+    let model: AppModel
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            model.requestEditor(nil)
+        } label: {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                .foregroundStyle(hovering ? Color.primary.opacity(0.6) : Color.secondary.opacity(0.6))
+                .overlay {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(hovering ? Color.primary : Color.secondary)
+                }
+                .frame(width: 40, height: 40)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Add service (⌘N)")
     }
 }
 
