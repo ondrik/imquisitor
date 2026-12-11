@@ -9,7 +9,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var container: WebContainerView!
     private let servicesMenu = NSMenu(title: "Services")
     private var keyMonitor: Any?
-    private var settingsWindow: NSWindow?
     private var scrollMonitor: Any?
     private var zoomScrollAccumulator: CGFloat = 0
     private var cancellables = Set<AnyCancellable>()
@@ -38,7 +37,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installKeyMonitor()
 
         model.showWindow = { [weak self] in self?.showWindow() }
-        model.showSettings = { [weak self] in self?.showSettings() }
         model.startSessions()
 
         model.$services
@@ -106,20 +104,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
         container.focusSelected()
-    }
-
-    func showSettings() {
-        if settingsWindow == nil {
-            let controller = NSHostingController(rootView: SettingsView(model: model))
-            let w = NSWindow(contentViewController: controller)
-            w.title = "IMquisitor Settings"
-            w.styleMask = [.titled, .closable]
-            w.isReleasedWhenClosed = false
-            w.center()
-            settingsWindow = w
-        }
-        settingsWindow?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
     }
 
     private func updateTitle() {
@@ -283,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func zoomOut(_ sender: Any?) { model.zoom(by: 1 / 1.1) }
     @objc private func zoomReset(_ sender: Any?) { model.zoom(by: nil) }
     @objc private func showMainWindow(_ sender: Any?) { showWindow() }
-    @objc private func openSettings(_ sender: Any?) { showSettings() }
+    @objc private func openSettings(_ sender: Any?) { model.openSettings() }
 
     @objc private func addService(_ sender: Any?) {
         model.requestEditor(nil)

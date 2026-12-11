@@ -15,7 +15,7 @@ struct SidebarView: View {
                                       count: model.services.count,
                                       icon: model.icons[service.id],
                                       unread: model.unread[service.id] ?? Unread(),
-                                      selected: model.selectedID == service.id,
+                                      selected: model.selectedID == service.id && !model.showingSettings,
                                       model: model)
                     }
                     AddServiceButton(model: model)
@@ -40,15 +40,18 @@ struct SidebarView: View {
                 .help(model.doNotDisturb ? "Notifications are off (⇧⌘D)" : "Turn notifications off (⇧⌘D)")
 
                 Button {
-                    model.showSettings?()
+                    if model.showingSettings { model.closeSettings() } else { model.openSettings() }
                 } label: {
-                    Image(systemName: "gearshape")
+                    Image(systemName: model.showingSettings ? "gearshape.fill" : "gearshape")
                         .font(.system(size: 15))
                         .frame(width: 36, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(model.showingSettings ? Color.accentColor.opacity(0.18) : .clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(model.showingSettings ? Color.accentColor : Color.secondary)
                 .help("Settings (⌘,)")
             }
             .padding(.vertical, 10)

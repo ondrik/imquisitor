@@ -9,6 +9,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var unread: [UUID: Unread] = [:]
     @Published private(set) var icons: [UUID: NSImage] = [:]
     @Published var editorRequest: EditorRequest?
+    /// The Settings page is shown in the content area, like a tab.
+    @Published var showingSettings = false
     @Published var doNotDisturb: Bool {
         didSet { UserDefaults.standard.set(doNotDisturb, forKey: Keys.doNotDisturb) }
     }
@@ -21,9 +23,6 @@ final class AppModel: ObservableObject {
             updateDockBadge()
         }
     }
-
-    /// Set by the app delegate; opens the Settings window.
-    var showSettings: (() -> Void)?
 
     /// Set by the app delegate; brings the main window to the front.
     var showWindow: (() -> Void)?
@@ -78,6 +77,7 @@ final class AppModel: ObservableObject {
     func select(_ id: UUID?) {
         // Switching to a service closes the add/edit page, like leaving a tab.
         if editorRequest != nil { editorRequest = nil }
+        if showingSettings { showingSettings = false }
         guard id != selectedID else { return }
         selectedID = id
         UserDefaults.standard.set(id?.uuidString, forKey: Keys.selected)
@@ -155,8 +155,22 @@ final class AppModel: ObservableObject {
     /// Opens the add (nil) or edit sheet in the main window.
     func requestEditor(_ existing: ServiceConfig?) {
         showWindow?()
+        // Opened from Settings: closing the editor returns there.
+        let fromSettings = showingSettings
         if let existing { select(existing.id) }
+        showingSettings = fromSettings
         editorRequest = EditorRequest(existing: existing)
+    }
+
+    /// Shows the Settings page in the main window.
+    func openSettings() {
+        showWindow?()
+        if editorRequest != nil { editorRequest = nil }
+        showingSettings = true
+    }
+
+    func closeSettings() {
+        showingSettings = false
     }
 
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {

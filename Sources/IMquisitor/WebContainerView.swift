@@ -30,7 +30,7 @@ final class WebContainerView: NSView {
         ])
 
         // @Published fires before the value changes; hop to the next run loop turn.
-        model.$services.combineLatest(model.$selectedID, model.$editorRequest)
+        model.$services.combineLatest(model.$selectedID, model.$editorRequest, model.$showingSettings)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
             .store(in: &cancellables)
@@ -57,8 +57,9 @@ final class WebContainerView: NSView {
         for view in subviews where view is WKWebView && !keep.contains(ObjectIdentifier(view)) {
             view.removeFromSuperview()
         }
-        // Editor page or "disabled" page on top of everything.
-        let showOverlay = model.editorRequest != nil || model.selectedService?.enabled == false
+        // Editor, Settings or "disabled" page on top of everything.
+        let showOverlay = model.editorRequest != nil || model.showingSettings
+            || model.selectedService?.enabled == false
         if overlay.superview !== self || subviews.last !== overlay {
             overlay.frame = bounds
             addSubview(overlay, positioned: .above, relativeTo: nil)

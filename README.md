@@ -14,7 +14,7 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
   disabled service is not loaded and sends no notifications, but stays signed in.
 - **Add/edit opens in the main area**, like a Rambox tab, instead of a separate window.
 - **Do Not Disturb** toggle (`⇧⌘D` or the bell in the sidebar), and per-service notification switches.
-- **Settings** (⌘, or the gear at the bottom of the sidebar): open at login, notification sound,
+- **Settings** (⌘, or the gear at the bottom of the sidebar), also shown in the main area: open at login, notification sound,
   Dock badge, Do Not Disturb, and a service list you can reorder by dragging.
 - **Runs in the background**: closing the window only hides it, and services keep receiving messages.
 - Clicked links that leave the service open in your default browser. Sign-in popups stay in the app.

@@ -5,13 +5,35 @@ struct SettingsView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        TabView {
-            GeneralSettings(model: model)
-                .tabItem { Label("General", systemImage: "gearshape") }
-            ServicesSettings(model: model)
-                .tabItem { Label("Services", systemImage: "square.stack") }
+        VStack(spacing: 0) {
+            // Header bar, like the add/edit page.
+            HStack(spacing: 12) {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
+                Text("Settings").font(.title2.bold())
+                Spacer()
+                Button("Done") { model.closeSettings() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+
+            Divider()
+
+            TabView {
+                GeneralSettings(model: model)
+                    .tabItem { Label("General", systemImage: "gearshape") }
+                ServicesSettings(model: model)
+                    .tabItem { Label("Services", systemImage: "square.stack") }
+            }
+            .frame(maxWidth: 720)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 520, height: 420)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the content area shows instead of a web view: the add/edit page
-/// (opened like a tab, as in Rambox) or the placeholder of a disabled service.
+/// and Settings (opened like tabs, as in Rambox) or the placeholder of a disabled service.
 struct ContentOverlay: View {
     @ObservedObject var model: AppModel
 
@@ -9,6 +9,8 @@ struct ContentOverlay: View {
         if let request = model.editorRequest {
             ServiceEditor(request: request, model: model)
                 .id(request.id) // fresh form state for every request
+        } else if model.showingSettings {
+            SettingsView(model: model)
         } else if let service = model.selectedService, !service.enabled {
             DisabledServicePage(service: service, icon: model.icons[service.id], model: model)
         } else {
