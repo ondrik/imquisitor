@@ -1,6 +1,6 @@
 # IMquisitor
 
-A small native macOS app that puts web-based chat services (Discord, Zulip, Google Chat, Instagram, or any
+A small native macOS app that puts web-based chat services (Discord, Zulip, Google Chat, WhatsApp, Instagram, X, Bluesky, Mastodon, or any
 web app) into one window with a sidebar, in the spirit of Rambox/Ferdium, but built on
 Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 

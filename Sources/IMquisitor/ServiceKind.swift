@@ -6,7 +6,11 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
     case discord
     case zulip
     case googleChat
+    case whatsapp
     case instagram
+    case x
+    case bluesky
+    case mastodon
     case custom
 
     var id: String { rawValue }
@@ -16,7 +20,11 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .discord: return "Discord"
         case .zulip: return "Zulip"
         case .googleChat: return "Google Chat"
+        case .whatsapp: return "WhatsApp"
         case .instagram: return "Instagram"
+        case .x: return "X"
+        case .bluesky: return "Bluesky"
+        case .mastodon: return "Mastodon"
         case .custom: return "Custom"
         }
     }
@@ -26,14 +34,18 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .discord: return "https://discord.com/app"
         case .googleChat: return "https://chat.google.com/"
+        case .whatsapp: return "https://web.whatsapp.com/"
         case .instagram: return "https://www.instagram.com/direct/inbox/"
-        case .zulip, .custom: return ""
+        case .x: return "https://x.com/messages"
+        case .bluesky: return "https://bsky.app/messages"
+        case .zulip, .mastodon, .custom: return ""
         }
     }
 
     var urlPlaceholder: String {
         switch self {
         case .zulip: return "https://your-org.zulipchat.com"
+        case .mastodon: return "https://mastodon.social"
         default: return "https://…"
         }
     }
@@ -46,6 +58,14 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
             return "Enter your Zulip organization URL, e.g. https://chat.zulip.org."
         case .googleChat:
             return "If Google refuses the sign-in (\"browser may not be secure\"), try a full Safari user agent below."
+        case .whatsapp:
+            return "Scan the QR code with WhatsApp on your phone (Settings → Linked devices)."
+        case .x:
+            return "Opens X's direct messages. Sign in with your X username and password; Google/Apple sign-in may open in your browser."
+        case .bluesky:
+            return "Opens Bluesky's chats. Use an app password (Settings → Privacy and security → App passwords) if you like."
+        case .mastodon:
+            return "Enter your Mastodon server, e.g. https://mastodon.social or https://fosstodon.org."
         case .instagram:
             return "Opens Instagram's direct messages. Log in with your Instagram username and password; \"Log in with Facebook\" opens in your browser."
         case .custom:
@@ -62,8 +82,11 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .googleChat:
             // workspace.google.com: where chat.google.com sends signed-out users ("Sign in" button).
             return ["chat.google.com", "mail.google.com", "accounts.google.com", "workspace.google.com"]
+        case .whatsapp: return ["whatsapp.com"]
         case .instagram: return ["instagram.com"]
-        case .zulip, .custom: return []
+        case .x: return ["x.com", "twitter.com"]
+        case .bluesky: return ["bsky.app"]
+        case .zulip, .mastodon, .custom: return []
         }
     }
 
@@ -72,7 +95,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
     var authHosts: [String] {
         switch self {
         case .googleChat: return ["accounts.google.com"]
-        case .discord, .zulip, .instagram, .custom: return []
+        default: return []
         }
     }
 }
