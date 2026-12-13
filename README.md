@@ -12,7 +12,8 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - **Native notifications**: the web Notifications API is replaced with a shim that posts macOS notifications. Clicking one opens the right service and conversation.
 - **Enable / disable** a service (right-click its icon, the editor, or Settings → Services). A
   disabled service is not loaded and sends no notifications, but stays signed in.
-- **Add/edit opens in the main area**, like a Rambox tab, instead of a separate window.
+- **Add/edit opens in the main area**, like a Rambox tab, instead of a separate window. Adding starts
+  with a searchable catalog of services (type to filter, Return picks the first match).
 - **Do Not Disturb** toggle (`⇧⌘D` or the bell in the sidebar), and per-service notification switches.
 - **Settings** (⌘, or the gear at the bottom of the sidebar), also shown in the main area: open at login, notification sound,
   Dock badge, Do Not Disturb, and a service list you can reorder by dragging.

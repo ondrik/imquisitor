@@ -29,6 +29,36 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// Extra words the catalog search matches (former names, categories).
+    var searchKeywords: [String] {
+        switch self {
+        case .discord: return ["chat", "gaming", "voice"]
+        case .zulip: return ["chat", "team", "streams", "open source"]
+        case .googleChat: return ["hangouts", "workspace", "gmail", "team"]
+        case .whatsapp: return ["messenger", "meta", "phone"]
+        case .instagram: return ["direct", "dm", "meta", "social"]
+        case .x: return ["twitter", "dm", "social"]
+        case .bluesky: return ["bsky", "at protocol", "social"]
+        case .mastodon: return ["fediverse", "activitypub", "social"]
+        case .custom: return ["website", "web app", "url", "other"]
+        }
+    }
+
+    /// Icon shown in the catalog (the service's own favicon).
+    var catalogIconURL: URL? {
+        switch self {
+        case .discord: return URL(string: "https://discord.com/favicon.ico")
+        case .zulip: return URL(string: "https://zulip.com/static/images/logo/zulip-icon-128x128.png")
+        case .googleChat: return URL(string: "https://www.gstatic.com/images/branding/product/2x/chat_2020q4_48dp.png")
+        case .whatsapp: return URL(string: "https://web.whatsapp.com/favicon.ico")
+        case .instagram: return URL(string: "https://www.instagram.com/favicon.ico")
+        case .x: return URL(string: "https://abs.twimg.com/favicons/twitter.3.ico")
+        case .bluesky: return URL(string: "https://bsky.app/static/apple-touch-icon.png")
+        case .mastodon: return URL(string: "https://joinmastodon.org/logos/logo-purple.svg")
+        case .custom: return nil
+        }
+    }
+
     /// Prefilled URL in the "Add Service" sheet (empty = the user must enter one).
     var defaultURL: String {
         switch self {

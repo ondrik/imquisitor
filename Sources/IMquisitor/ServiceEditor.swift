@@ -14,6 +14,8 @@ struct ServiceEditor: View {
     @State private var password = ""
     @State private var autofill: Bool
     @State private var enabled: Bool
+    /// Adding starts with the service catalog; the form follows.
+    @State private var choosingKind: Bool
     /// User-chosen icon (nil = use the website's icon).
     @State private var customImage: NSImage?
     @State private var iconChanged = false
@@ -35,6 +37,7 @@ struct ServiceEditor: View {
         _userAgent = State(initialValue: existing?.customUserAgent ?? "")
         _autofill = State(initialValue: existing?.autofill ?? true)
         _enabled = State(initialValue: existing?.enabled ?? true)
+        _choosingKind = State(initialValue: existing == nil)
         _customImage = State(initialValue: existing.flatMap { $0.customIcon ? Storage.loadCustomIcon($0.id) : nil })
         savedUsername = existing.flatMap { Keychain.username(for: $0.id) }
         _username = State(initialValue: savedUsername ?? "")
@@ -100,105 +103,124 @@ struct ServiceEditor: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isEditing ? "Edit \(request.existing?.name ?? "Service")" : "Add Service")
                         .font(.title2.bold())
-                    Text(isEditing ? kind.displayName : "Choose a service and where it lives")
+                    Text(isEditing ? kind.displayName
+                         : choosingKind ? "Choose a service" : "\(kind.displayName): where it lives and how it behaves")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { close() }
                     .keyboardShortcut(.cancelAction)
-                Button(isEditing ? "Save" : "Add") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(parsedURL == nil || trimmedName.isEmpty)
+                if !choosingKind {
+                    Button(isEditing ? "Save" : "Add") { save() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(parsedURL == nil || trimmedName.isEmpty)
+                }
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 14)
 
             Divider()
 
-            Form {
-                Section {
-                    Toggle("Enabled", isOn: $enabled)
-                    Picker("Service", selection: $kind) {
-                        ForEach(ServiceKind.allCases) { Text($0.displayName).tag($0) }
-                    }
-                    .disabled(isEditing)
-                    TextField("Name", text: $name, prompt: Text("e.g. Discord (work)"))
-                    TextField("URL", text: $urlText, prompt: Text(kind.urlPlaceholder))
-                    Toggle("Show notifications", isOn: $notifications)
-                    TextField("Custom user agent", text: $userAgent, prompt: Text("Empty = Safari (default)"))
-                    LabeledContent("Icon") {
-                        HStack(spacing: 10) {
-                            ServiceIcon(name: name, icon: previewIcon)
-                                .frame(width: 40, height: 40)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .dropDestination(for: URL.self) { urls, _ in
-                                    guard let url = urls.first else { return false }
-                                    loadIcon(from: url)
-                                    return true
-                                }
-                                .help("Drop an image file or an image from a browser here")
-                            Button("Choose Image…") {
-                                if let image = Storage.chooseImage() { setCustomImage(image) }
-                            }
-                            if customImage != nil {
-                                Button("Use Website Icon") { setCustomImage(nil) }
-                            }
-                        }
-                    }
-                    LabeledContent("Icon from link") {
-                        VStack(alignment: .leading, spacing: 4) {
+            if choosingKind {
+                ServiceCatalog { picked, suggestedName in
+                    let previous = kind
+                    kind = picked
+                    applyKindDefaults(from: previous, to: picked)
+                    if let suggestedName, !suggestedName.isEmpty { name = suggestedName }
+                    choosingKind = false
+                }
+            } else {
+                Form {
+                    Section {
+                        Toggle("Enabled", isOn: $enabled)
+                        LabeledContent("Service") {
                             HStack {
-                                TextField("Icon from link", text: $iconLink,
-                                          prompt: Text("https://example.com/logo.png"))
-                                    .labelsHidden()
-                                    .onSubmit(loadIconFromLink)
-                                if iconLoading {
-                                    ProgressView().controlSize(.small)
-                                } else {
-                                    Button("Load", action: loadIconFromLink)
-                                        .disabled(iconLink.trimmingCharacters(in: .whitespaces).isEmpty)
+                                Text(kind.displayName)
+                                if !isEditing {
+                                    Button("Change…") { choosingKind = true }
                                 }
                             }
-                            if let iconError {
-                                Text(iconError).font(.caption).foregroundStyle(.red)
+                        }
+                        TextField("Name", text: $name, prompt: Text("e.g. Discord (work)"))
+                        TextField("URL", text: $urlText, prompt: Text(kind.urlPlaceholder))
+                        Toggle("Show notifications", isOn: $notifications)
+                        TextField("Custom user agent", text: $userAgent, prompt: Text("Empty = Safari (default)"))
+                        LabeledContent("Icon") {
+                            HStack(spacing: 10) {
+                                ServiceIcon(name: name, icon: previewIcon)
+                                    .frame(width: 40, height: 40)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .dropDestination(for: URL.self) { urls, _ in
+                                        guard let url = urls.first else { return false }
+                                        loadIcon(from: url)
+                                        return true
+                                    }
+                                    .help("Drop an image file or an image from a browser here")
+                                Button("Choose Image…") {
+                                    if let image = Storage.chooseImage() { setCustomImage(image) }
+                                }
+                                if customImage != nil {
+                                    Button("Use Website Icon") { setCustomImage(nil) }
+                                }
                             }
                         }
-                    }
-                } footer: {
-                    Text(kind.hint)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Section {
-                    TextField("Username", text: $username, prompt: Text("Optional"))
-                    SecureField("Password", text: $password,
-                                prompt: Text(savedUsername != nil ? "Saved (type to replace)" : "Optional"))
-                    Toggle("Fill in automatically on sign-in pages", isOn: $autofill)
-                    if savedUsername != nil {
-                        Button("Forget Saved Login", role: .destructive) {
-                            username = ""
-                            password = ""
+                        LabeledContent("Icon from link") {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    TextField("Icon from link", text: $iconLink,
+                                              prompt: Text("https://example.com/logo.png"))
+                                        .labelsHidden()
+                                        .onSubmit(loadIconFromLink)
+                                    if iconLoading {
+                                        ProgressView().controlSize(.small)
+                                    } else {
+                                        Button("Load", action: loadIconFromLink)
+                                            .disabled(iconLink.trimmingCharacters(in: .whitespaces).isEmpty)
+                                    }
+                                }
+                                if let iconError {
+                                    Text(iconError).font(.caption).foregroundStyle(.red)
+                                }
+                            }
                         }
+                    } footer: {
+                        Text(kind.hint)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                } header: {
-                    Text("Login")
-                } footer: {
-                    Text("Stored in your macOS login keychain and filled only on this service's own HTTPS sites. ⇧⌘L fills it on demand.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+
+                    Section {
+                        TextField("Username", text: $username, prompt: Text("Optional"))
+                        SecureField("Password", text: $password,
+                                    prompt: Text(savedUsername != nil ? "Saved (type to replace)" : "Optional"))
+                        Toggle("Fill in automatically on sign-in pages", isOn: $autofill)
+                        if savedUsername != nil {
+                            Button("Forget Saved Login", role: .destructive) {
+                                username = ""
+                                password = ""
+                            }
+                        }
+                    } header: {
+                        Text("Login")
+                    } footer: {
+                        Text("Stored in your macOS login keychain and filled only on this service's own HTTPS sites. ⇧⌘L fills it on demand.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .formStyle(.grouped)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .formStyle(.grouped)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .onChange(of: kind) { old, new in
-            if name.isEmpty || name == old.displayName { name = new.displayName }
-            if urlText.isEmpty || urlText == old.defaultURL { urlText = new.defaultURL }
-        }
+    }
+
+    /// Replaces the name and URL that still hold the previous kind's defaults.
+    private func applyKindDefaults(from old: ServiceKind, to new: ServiceKind) {
+        if name.isEmpty || name == old.displayName { name = new.displayName }
+        if urlText.isEmpty || urlText == old.defaultURL { urlText = new.defaultURL }
     }
 
     private func save() {
