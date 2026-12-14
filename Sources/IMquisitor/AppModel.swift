@@ -8,6 +8,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var selectedID: UUID?
     @Published private(set) var unread: [UUID: Unread] = [:]
     @Published private(set) var icons: [UUID: NSImage] = [:]
+    /// Services unloaded after inactivity (see ServiceConfig.sleepAfterMinutes); selecting one wakes it.
+    @Published private(set) var asleep: Set<UUID> = []
     @Published var editorRequest: EditorRequest?
     /// The Settings page is shown in the content area, like a tab.
     @Published var showingSettings = false
@@ -28,6 +30,9 @@ final class AppModel: ObservableObject {
     var showWindow: (() -> Void)?
 
     private var sessions: [UUID: ServiceSession] = [:]
+    /// When each service was last shown (or loaded); drives the inactivity timer.
+    private var lastActive: [UUID: Date] = [:]
+    private var sleepTimer: Timer?
 
     private enum Keys {
         static let selected = "selectedService"
@@ -55,14 +60,54 @@ final class AppModel: ObservableObject {
     /// Starts all services so that they deliver notifications and badges right away.
     func startSessions() {
         for service in services { _ = session(for: service.id) }
+        sleepTimer?.invalidate()
+        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sleepIdleServices() }
+        }
+        timer.tolerance = 10
+        RunLoop.main.add(timer, forMode: .common)
+        sleepTimer = timer
     }
 
     func session(for id: UUID) -> ServiceSession? {
         if let existing = sessions[id] { return existing }
-        guard let config = service(id), config.enabled else { return nil }
+        guard let config = service(id), config.enabled, !asleep.contains(id) else { return nil }
         let created = ServiceSession(config: config, model: self)
         sessions[id] = created
+        lastActive[id] = Date()
         return created
+    }
+
+    // MARK: Sleeping (unloading inactive services)
+
+    /// Unloads services that have not been shown for longer than their limit.
+    /// The selected service never sleeps, even when the window is in the background.
+    private func sleepIdleServices() {
+        let now = Date()
+        for config in services {
+            guard let minutes = config.sleepAfterMinutes, minutes > 0,
+                  config.id != selectedID, sessions[config.id] != nil else { continue }
+            let since = lastActive[config.id] ?? now
+            if now.timeIntervalSince(since) >= TimeInterval(minutes * 60) {
+                sleep(config.id)
+            }
+        }
+    }
+
+    /// Unloads a service now (its web view is closed; its login is kept).
+    func sleep(_ id: UUID) {
+        // The selected service would be woken right away, so it never sleeps.
+        guard service(id)?.enabled == true, id != selectedID, !asleep.contains(id) else { return }
+        asleep.insert(id)
+        sessions.removeValue(forKey: id)?.teardown()
+        // The last known unread badge stays, so you still see that something was waiting.
+    }
+
+    /// Loads a sleeping service again.
+    func wake(_ id: UUID) {
+        guard asleep.remove(id) != nil else { return }
+        lastActive[id] = Date()
+        _ = session(for: id)
     }
 
     func service(_ id: UUID) -> ServiceConfig? {
@@ -78,7 +123,11 @@ final class AppModel: ObservableObject {
         // Switching to a service closes the add/edit page, like leaving a tab.
         if editorRequest != nil { editorRequest = nil }
         if showingSettings { showingSettings = false }
+        if let id { wake(id) }
         guard id != selectedID else { return }
+        // The service being left counts as active until now.
+        if let previous = selectedID { lastActive[previous] = Date() }
+        if let id { lastActive[id] = Date() }
         selectedID = id
         UserDefaults.standard.set(id?.uuidString, forKey: Keys.selected)
     }
@@ -143,6 +192,7 @@ final class AppModel: ObservableObject {
     }
 
     private func applyEnabled(_ config: ServiceConfig) {
+        asleep.remove(config.id)
         if config.enabled {
             _ = session(for: config.id)
         } else {
@@ -202,6 +252,8 @@ final class AppModel: ObservableObject {
         guard let index = services.firstIndex(where: { $0.id == id }) else { return }
         services.remove(at: index)
         sessions.removeValue(forKey: id)?.teardown()
+        asleep.remove(id)
+        lastActive[id] = nil
         unread[id] = nil
         icons[id] = nil
         Storage.deleteIcon(id)

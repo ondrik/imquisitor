@@ -12,6 +12,10 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - **Native notifications**: the web Notifications API is replaced with a shim that posts macOS notifications. Clicking one opens the right service and conversation.
 - **Enable / disable** a service (right-click its icon, the editor, or Settings → Services). A
   disabled service is not loaded and sends no notifications, but stays signed in.
+- **Sleep when unused**: per service (editor → "Sleep when unused for"), unload it after it has
+  not been shown for 5 minutes to 8 hours. A sleeping service shows a moon on its icon, sends no
+  notifications and is loaded again as soon as you select it (or right-click → Wake Up). The
+  selected service never sleeps; right-click → Sleep Now unloads another one immediately.
 - **Add/edit opens in the main area**, like a Rambox tab, instead of a separate window. Adding starts
   with a searchable catalog of services (type to filter, Return picks the first match).
 - **Do Not Disturb** toggle (`⇧⌘D` or the bell in the sidebar), and per-service notification switches.

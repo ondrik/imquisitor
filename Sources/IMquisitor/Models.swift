@@ -16,11 +16,14 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
     var customIcon: Bool
     /// Disabled services are not loaded (no web view, notifications or badges); their login is kept.
     var enabled: Bool
+    /// Unload the service after it has not been looked at for this many minutes (nil = never).
+    /// It is loaded again when selected; while unloaded it sends no notifications.
+    var sleepAfterMinutes: Int?
 
     init(id: UUID = UUID(), kind: ServiceKind, name: String, url: URL,
          notifications: Bool = true, customUserAgent: String? = nil, zoom: Double? = nil,
          autofill: Bool = true, customIcon: Bool = false,
-         enabled: Bool = true) {
+         enabled: Bool = true, sleepAfterMinutes: Int? = nil) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -31,10 +34,11 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         self.autofill = autofill
         self.customIcon = customIcon
         self.enabled = enabled
+        self.sleepAfterMinutes = sleepAfterMinutes
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, name, url, notifications, customUserAgent, zoom, autofill, customIcon, enabled
+        case id, kind, name, url, notifications, customUserAgent, zoom, autofill, customIcon, enabled, sleepAfterMinutes
     }
 
     // Tolerant decoding so that older/newer config files keep loading.
@@ -50,6 +54,7 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         autofill = try c.decodeIfPresent(Bool.self, forKey: .autofill) ?? true
         customIcon = try c.decodeIfPresent(Bool.self, forKey: .customIcon) ?? false
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        sleepAfterMinutes = try? c.decodeIfPresent(Int.self, forKey: .sleepAfterMinutes)
     }
 
     var internalHosts: [String] {

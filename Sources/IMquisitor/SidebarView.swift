@@ -16,6 +16,7 @@ struct SidebarView: View {
                                       icon: model.icons[service.id],
                                       unread: model.unread[service.id] ?? Unread(),
                                       selected: model.selectedID == service.id && !model.showingSettings,
+                                      asleep: model.asleep.contains(service.id),
                                       model: model)
                     }
                     AddServiceButton(model: model)
@@ -99,6 +100,7 @@ private struct ServiceButton: View {
     let icon: NSImage?
     let unread: Unread
     let selected: Bool
+    let asleep: Bool
     let model: AppModel
 
     @State private var hovering = false
@@ -110,11 +112,22 @@ private struct ServiceButton: View {
             ServiceIcon(name: service.name, icon: icon)
                 .frame(width: 40, height: 40)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .saturation(service.enabled ? 1 : 0)
-                .opacity(service.enabled ? (selected || hovering ? 1 : 0.7) : (selected || hovering ? 0.55 : 0.35))
+                .saturation(service.enabled ? (asleep ? 0.4 : 1) : 0)
+                .opacity(service.enabled && !asleep ? (selected || hovering ? 1 : 0.7)
+                                                    : (selected || hovering ? 0.55 : 0.35))
                 .overlay(alignment: .topTrailing) {
                     if service.enabled {
                         UnreadBadge(unread: unread).offset(x: 7, y: -6)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if service.enabled && asleep {
+                        Image(systemName: "moon.zzz.fill")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(3)
+                            .background(Circle().fill(Color(nsColor: .underPageBackgroundColor)))
+                            .offset(x: 6, y: 5)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -130,11 +143,17 @@ private struct ServiceButton: View {
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: selected)
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .help((index < 9 ? "\(service.name)  (⌘\(index + 1))" : service.name) + (service.enabled ? "" : " (disabled)"))
+        .help((index < 9 ? "\(service.name)  (⌘\(index + 1))" : service.name)
+              + (!service.enabled ? " (disabled)" : asleep ? " (asleep: click to load)" : ""))
         .contextMenu {
-            if service.enabled {
+            if service.enabled && !asleep {
                 Button("Reload") { model.reload(service.id) }
                 Button("Go to Start Page") { model.goHome(service.id) }
+                if model.selectedID != service.id {
+                    Button("Sleep Now") { model.sleep(service.id) }
+                }
+            } else if service.enabled {
+                Button("Wake Up") { model.wake(service.id) }
             }
             Button("Edit…") { model.requestEditor(service) }
             Button(service.enabled ? "Disable" : "Enable") { model.setEnabled(!service.enabled, for: service.id) }

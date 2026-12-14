@@ -4,7 +4,8 @@ import SwiftUI
 import WebKit
 
 /// Hosts the web views of all services; only the selected one is visible.
-/// The others keep running in the background (notifications, unread counts).
+/// The others keep running in the background (notifications, unread counts)
+/// unless they were put to sleep after inactivity.
 @MainActor
 final class WebContainerView: NSView {
     private let model: AppModel
@@ -31,6 +32,8 @@ final class WebContainerView: NSView {
 
         // @Published fires before the value changes; hop to the next run loop turn.
         model.$services.combineLatest(model.$selectedID, model.$editorRequest, model.$showingSettings)
+            .map { _ in () }
+            .merge(with: model.$asleep.map { _ in () })
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
             .store(in: &cancellables)

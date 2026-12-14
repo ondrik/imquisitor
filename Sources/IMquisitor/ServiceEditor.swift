@@ -14,6 +14,8 @@ struct ServiceEditor: View {
     @State private var password = ""
     @State private var autofill: Bool
     @State private var enabled: Bool
+    /// 0 = never.
+    @State private var sleepAfter: Int
     /// Adding starts with the service catalog; the form follows.
     @State private var choosingKind: Bool
     /// User-chosen icon (nil = use the website's icon).
@@ -37,6 +39,7 @@ struct ServiceEditor: View {
         _userAgent = State(initialValue: existing?.customUserAgent ?? "")
         _autofill = State(initialValue: existing?.autofill ?? true)
         _enabled = State(initialValue: existing?.enabled ?? true)
+        _sleepAfter = State(initialValue: existing?.sleepAfterMinutes ?? 0)
         _choosingKind = State(initialValue: existing == nil)
         _customImage = State(initialValue: existing.flatMap { $0.customIcon ? Storage.loadCustomIcon($0.id) : nil })
         savedUsername = existing.flatMap { Keychain.username(for: $0.id) }
@@ -145,6 +148,13 @@ struct ServiceEditor: View {
                         TextField("Name", text: $name, prompt: Text("e.g. Discord (work)"))
                         TextField("URL", text: $urlText, prompt: Text(kind.urlPlaceholder))
                         Toggle("Show notifications", isOn: $notifications)
+                        Picker("Sleep when unused for", selection: $sleepAfter) {
+                            ForEach(Self.sleepChoices(including: sleepAfter), id: \.self) { minutes in
+                                Text(Self.sleepLabel(minutes)).tag(minutes)
+                            }
+                        }
+                        .help("A sleeping service is unloaded to save memory and battery; "
+                              + "it sends no notifications until you select it again.")
                         TextField("Custom user agent", text: $userAgent, prompt: Text("Empty = Safari (default)"))
                         LabeledContent("Icon") {
                             HStack(spacing: 10) {
@@ -223,6 +233,20 @@ struct ServiceEditor: View {
         if urlText.isEmpty || urlText == old.defaultURL { urlText = new.defaultURL }
     }
 
+    private static let standardSleepChoices = [0, 5, 15, 30, 60, 120, 240, 480]
+
+    /// The standard choices, plus a value set by hand in services.json.
+    private static func sleepChoices(including current: Int) -> [Int] {
+        standardSleepChoices.contains(current) ? standardSleepChoices
+            : (standardSleepChoices + [current]).sorted()
+    }
+
+    private static func sleepLabel(_ minutes: Int) -> String {
+        if minutes <= 0 { return "Never" }
+        if minutes % 60 == 0 { return minutes == 60 ? "1 hour" : "\(minutes / 60) hours" }
+        return "\(minutes) minutes"
+    }
+
     private func save() {
         guard let url = parsedURL else { return }
         let agent = userAgent.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -235,12 +259,14 @@ struct ServiceEditor: View {
             config.customUserAgent = agent.isEmpty ? nil : agent
             config.autofill = autofill
             config.enabled = enabled
+            config.sleepAfterMinutes = sleepAfter > 0 ? sleepAfter : nil
             model.update(config)
         } else {
             model.add(ServiceConfig(id: id, kind: kind, name: trimmedName, url: url,
                                     notifications: notifications,
                                     customUserAgent: agent.isEmpty ? nil : agent,
-                                    autofill: autofill, enabled: enabled))
+                                    autofill: autofill, enabled: enabled,
+                                    sleepAfterMinutes: sleepAfter > 0 ? sleepAfter : nil))
         }
         if iconChanged { model.setCustomIcon(customImage, for: id) }
         close()
