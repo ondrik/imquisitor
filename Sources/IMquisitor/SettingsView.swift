@@ -42,6 +42,7 @@ private struct GeneralSettings: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var reverting = false
+    @AppStorage(SidebarView.showShortcutsKey) private var showShortcuts = true
 
     var body: some View {
         Form {
@@ -51,6 +52,10 @@ private struct GeneralSettings: View {
                 if let loginError {
                     Text(loginError).font(.caption).foregroundStyle(.red)
                 }
+            }
+
+            Section("Sidebar") {
+                Toggle("Show ⌘1…⌘9 under the service icons", isOn: $showShortcuts)
             }
 
             Section("Notifications") {

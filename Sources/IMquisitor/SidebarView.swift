@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 struct SidebarView: View {
     static let width: CGFloat = 68
+    /// UserDefaults key: show ⌘1…⌘9 under the service icons.
+    static let showShortcutsKey = "showShortcutHints"
 
     @ObservedObject var model: AppModel
 
@@ -107,6 +109,7 @@ private struct ServiceButton: View {
     @State private var hovering = false
     /// Something (a file, image, link…) is dragged over the icon.
     @State private var dragOver = false
+    @AppStorage(SidebarView.showShortcutsKey) private var showShortcuts = true
 
     var body: some View {
         Button {
@@ -131,6 +134,19 @@ private struct ServiceButton: View {
                             .padding(3)
                             .background(Circle().fill(Color(nsColor: .underPageBackgroundColor)))
                             .offset(x: 6, y: 5)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    // ⌘1…⌘9 select the first nine services. Drawn in the gap below
+                    // the icon, so the sidebar layout does not change.
+                    if showShortcuts && index < 9 {
+                        Text("⌘\(index + 1)")
+                            .font(.system(size: 8, weight: .medium).monospacedDigit())
+                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                            .opacity(selected || hovering ? 1 : 0.7)
+                            .fixedSize()
+                            .offset(y: 11)
+                            .allowsHitTesting(false)
                     }
                 }
                 .frame(maxWidth: .infinity)
