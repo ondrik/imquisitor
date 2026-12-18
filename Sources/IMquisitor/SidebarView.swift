@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SidebarView: View {
     static let width: CGFloat = 68
@@ -104,6 +105,8 @@ private struct ServiceButton: View {
     let model: AppModel
 
     @State private var hovering = false
+    /// Something (a file, image, link…) is dragged over the icon.
+    @State private var dragOver = false
 
     var body: some View {
         Button {
@@ -141,6 +144,22 @@ private struct ServiceButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .overlay {
+            if dragOver {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.accentColor, lineWidth: 2)
+                    .frame(width: 46, height: 46)
+            }
+        }
+        // Spring-loading: hold a dragged file over a service to switch to it, then drop it
+        // into the chat. The page itself receives the drop (WebKit passes it to the site).
+        .onDrop(of: [.fileURL, .image, .url, .text], isTargeted: $dragOver) { _ in false }
+        .onChange(of: dragOver) { _, over in
+            guard over else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                if dragOver { model.select(service.id) }
+            }
+        }
         .animation(.easeOut(duration: 0.12), value: selected)
         .animation(.easeOut(duration: 0.12), value: hovering)
         .help((index < 9 ? "\(service.name)  (⌘\(index + 1))" : service.name)
