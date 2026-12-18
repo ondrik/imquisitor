@@ -20,6 +20,7 @@ final class WebContainerView: NSView {
         overlay.sizingOptions = []
         overlay.autoresizingMask = [.width, .height]
         overlay.isHidden = true
+        registerContainerDragTypes()
 
         placeholder.textColor = .secondaryLabelColor
         placeholder.font = .systemFont(ofSize: 15)
@@ -42,6 +43,46 @@ final class WebContainerView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    // MARK: Drag and drop safety net
+
+    /// A drag that reaches the container itself (no web view under the pointer took it)
+    /// is forwarded to the selected service's web view.
+    private var dragTarget: WKWebView? {
+        guard overlay.isHidden, let webView = model.selectedSession?.webView, !webView.isHidden else { return nil }
+        return webView
+    }
+
+    private func registerContainerDragTypes() {
+        let promises = NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+        registerForDraggedTypes(promises + [.fileURL, .URL, .png, .tiff, .string, .html, .rtf])
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let host = dragTarget?.url?.host ?? "none"
+        dragLog.notice("container received the drag; forwarding to \(host, privacy: .public)")
+        return dragTarget?.draggingEntered(sender) ?? []
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        dragTarget?.draggingUpdated(sender) ?? []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        dragTarget?.draggingExited(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dragTarget?.prepareForDragOperation(sender) ?? false
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dragTarget?.performDragOperation(sender) ?? false
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        dragTarget?.concludeDragOperation(sender)
+    }
+
     func sync() {
         var keep = Set<ObjectIdentifier>()
         var selectedView: WKWebView?
@@ -63,10 +104,11 @@ final class WebContainerView: NSView {
         // Editor, Settings or "disabled" page on top of everything.
         let showOverlay = model.editorRequest != nil || model.showingSettings
             || model.selectedService?.enabled == false
-        if overlay.superview !== self || subviews.last !== overlay {
+        if overlay.superview !== self {
             overlay.frame = bounds
             addSubview(overlay, positioned: .above, relativeTo: nil)
         }
+        orderSubviews(selected: selectedView, overlayShown: showOverlay)
         let opening = showOverlay && overlay.isHidden
         overlay.isHidden = !showOverlay
         selectedView?.isHidden = showOverlay
@@ -78,8 +120,35 @@ final class WebContainerView: NSView {
         }
     }
 
+    /// AppKit sends a drag to the topmost view under the pointer, even when that view is
+    /// hidden. So the selected web view must be the topmost one (below the overlay when
+    /// that is shown), or drops land on a hidden service.
+    private func orderSubviews(selected: WKWebView?, overlayShown: Bool) {
+        let ranks = ZOrder()
+        ranks.rank[ObjectIdentifier(overlay)] = overlayShown ? 3 : -1
+        if let selected { ranks.rank[ObjectIdentifier(selected)] = 2 }
+        for view in subviews where view is WKWebView && view !== selected {
+            ranks.rank[ObjectIdentifier(view)] = 1
+        }
+        let current = subviews.map { ranks.rank[ObjectIdentifier($0)] ?? 0 }
+        guard current != current.sorted() else { return }
+        withExtendedLifetime(ranks) {
+            sortSubviews({ a, b, context in
+                let rank = Unmanaged<ZOrder>.fromOpaque(context!).takeUnretainedValue().rank
+                let ra = rank[ObjectIdentifier(a)] ?? 0
+                let rb = rank[ObjectIdentifier(b)] ?? 0
+                return ra < rb ? .orderedAscending : (ra > rb ? .orderedDescending : .orderedSame)
+            }, context: Unmanaged.passUnretained(ranks).toOpaque())
+        }
+    }
+
     func focusSelected(_ view: WKWebView? = nil) {
         guard overlay.isHidden, let window, let target = view ?? model.selectedSession?.webView else { return }
         window.makeFirstResponder(target)
     }
+}
+
+/// Stacking ranks for WebContainerView.orderSubviews (lowest first = bottom).
+private final class ZOrder {
+    var rank: [ObjectIdentifier: Int] = [:]
 }
