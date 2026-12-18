@@ -161,7 +161,7 @@ struct ServiceEditor: View {
                         if sleepAfter > 0 {
                             Picker("While asleep, check for new messages", selection: $checkWhileAsleep) {
                                 ForEach(Self.checkChoices(including: checkWhileAsleep), id: \.self) { minutes in
-                                    Text(minutes > 0 ? "Every " + Self.sleepLabel(minutes) : "Never").tag(minutes)
+                                    Text(Self.checkLabel(minutes)).tag(minutes)
                                 }
                             }
                             .help("Loads the service in the background for about a minute to update its "
@@ -247,7 +247,7 @@ struct ServiceEditor: View {
 
     private static let standardSleepChoices = [0, 5, 15, 30, 60, 120, 240, 480]
 
-    private static let standardCheckChoices = [0, 5, 10, 15, 30, 60, 120]
+    private static let standardCheckChoices = [0, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440]
 
     private static func checkChoices(including current: Int) -> [Int] {
         standardCheckChoices.contains(current) ? standardCheckChoices
@@ -258,6 +258,12 @@ struct ServiceEditor: View {
     private static func sleepChoices(including current: Int) -> [Int] {
         standardSleepChoices.contains(current) ? standardSleepChoices
             : (standardSleepChoices + [current]).sorted()
+    }
+
+    private static func checkLabel(_ minutes: Int) -> String {
+        if minutes <= 0 { return "Never" }
+        if minutes == 1440 { return "Once a day" }
+        return "Every " + sleepLabel(minutes)
     }
 
     private static func sleepLabel(_ minutes: Int) -> String {

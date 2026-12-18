@@ -26,7 +26,7 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
   not been shown for 5 minutes to 8 hours. A sleeping service shows a moon on its icon, sends no
   notifications and is loaded again as soon as you select it (or right-click → Wake Up). The
   selected service never sleeps; right-click → Sleep Now unloads another one immediately.
-  Optionally a sleeping service is checked every 5 minutes to 2 hours ("While asleep, check for
+  Optionally a sleeping service is checked every 5 minutes up to once a day ("While asleep, check for
   new messages"): it is loaded in the background for about a minute to refresh its unread badge
   (its page may also notify), then sleeps again.
 - **Add/edit opens in the main area**, like a Rambox tab, instead of a separate window. Adding starts
