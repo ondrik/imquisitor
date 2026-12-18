@@ -229,6 +229,7 @@
     <nav>
       <a href="#features">Features</a>
       <a href="#services">Services</a>
+      <a href="#safe">Privacy</a>
       <a href="#install">Install</a>
       <a class="gh" href="https://github.com/ondrik/imquisitor">GitHub</a>
     </nav>
@@ -335,6 +336,25 @@
       <tr><td>Account or subscription</td><td>None. No telemetry either.</td><td>Often required for some features</td></tr>
       <tr><td>Source</td><td>Open, MIT license</td><td>Varies</td></tr>
     </table>
+  </section>
+
+  <section id="safe">
+    <h2>Is it safe?</h2>
+    <p class="sub">IMquisitor sits between you and your chats, so here is exactly what it does and doesn't do.</p>
+    <div class="grid">
+      <div class="card"><div class="dot c2">📡</div><h3>No account, no telemetry</h3>
+        <p>Apart from your services, IMquisitor only connects to a few image hosts for sidebar icons and to GitHub to check for new releases. You can turn the update check off.</p></div>
+      <div class="card"><div class="dot c3">💾</div><h3>Your data stays on your Mac</h3>
+        <p>The service list, icons and each service's cookies are stored locally. Copy Diagnostics only puts a report on your clipboard; nothing is sent anywhere.</p></div>
+      <div class="card"><div class="dot c1">🔑</div><h3>Passwords in your Keychain</h3>
+        <p>Saved logins live only in your macOS Keychain. They're filled in only on the service's own HTTPS pages, by a script the page itself can't reach.</p></div>
+      <div class="card"><div class="dot c4">🧩</div><h3>Small, readable scripts</h3>
+        <p>Pages get a notification shim, an unread counter that reads the page title, and the optional login filler. All of it is in <a href="https://github.com/ondrik/imquisitor/blob/master/Sources/IMquisitor/UserScripts.swift">one source file</a>.</p></div>
+      <div class="card"><div class="dot c2">🧱</div><h3>Separate sessions</h3>
+        <p>Services don't share cookies with each other or with Safari, links leaving a service open in your browser, and pages run in WebKit's sandboxed processes.</p></div>
+      <div class="card"><div class="dot c3">🛠️</div><h3>Built in public</h3>
+        <p>The app isn't notarized by Apple. Every release is built from the tagged source by a <a href="https://github.com/ondrik/imquisitor/actions/workflows/release.yml">public GitHub workflow</a>, and you can build it yourself.</p></div>
+    </div>
   </section>
 
   <section id="install">

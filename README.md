@@ -79,6 +79,40 @@ To publish a release, push a tag such as `v0.2.0`: the Release workflow builds t
 version, attaches the zip to a GitHub release and (if the `TAP_TOKEN` secret is set) updates the
 cask in [ondrik/homebrew-tap](https://github.com/ondrik/homebrew-tap).
 
+## Is it safe?
+
+IMquisitor sits between you and your chats, so here is what it does and doesn't do.
+
+- **Not notarized.** The app is ad-hoc signed but not notarized by Apple. That is why the
+  quarantine flag has to be removed (the Homebrew cask does it for you). Every release is built
+  from the tagged source by the public [Release workflow](../../actions/workflows/release.yml), and
+  the cask pins the zip's SHA-256, so you can check which run produced the app you installed. You
+  can also [build it yourself](#build-it-yourself).
+- **No account, telemetry or analytics.** Apart from the services you add, IMquisitor itself only
+  connects to:
+  - the sites of your services and a few image hosts (`github.com`, Google's and Microsoft's CDNs)
+    to download sidebar icons;
+  - `api.github.com`, to check for new releases. You can turn this off in Settings → General → About.
+- **Your data stays on your Mac.** The service list and icons are in
+  `~/Library/Application Support/IMquisitor/`, and each service's cookies and site data are in
+  its own WebKit data store. **Copy Diagnostics** only puts a report on your clipboard; nothing is
+  sent anywhere.
+- **Passwords** you save are stored only in your macOS login keychain (items named
+  `IMquisitor:<id>`). They are filled in only on HTTPS pages of the service's own hosts, by a
+  script that runs in a separate JavaScript world the page's own scripts can't reach.
+- **What it injects into pages**, all in [`UserScripts.swift`](Sources/IMquisitor/UserScripts.swift)
+  and [`ServiceWebView.swift`](Sources/IMquisitor/ServiceWebView.swift):
+  - a notification shim that turns web notifications into macOS ones;
+  - an unread counter that reads the page title;
+  - the login filler above, active only if you saved a login;
+  - on demand: a script that finds the page's icon, and one that hands a file you dropped to the
+    page.
+  None of them send anything off your Mac. The notification shim passes a notification's text only
+  to macOS, to show it.
+- **Isolation.** Services don't share cookies with each other or with Safari. Links that leave a
+  service open in your default browser. IMquisitor itself isn't sandboxed (like most apps from
+  outside the App Store), but the web pages run in WebKit's own sandboxed processes.
+
 ## Build it yourself
 
 ```sh
