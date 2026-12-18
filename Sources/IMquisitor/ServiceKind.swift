@@ -78,10 +78,11 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Icon shown in the catalog (the service's own icon where it has a stable address).
+    /// Icon shown in the catalog, and in the sidebar when the site's own icon cannot be loaded.
+    /// Must be a bitmap (PNG/ICO/JPEG): SVG is not drawn.
     var catalogIconURL: URL? {
         switch self {
-        case .discord: return URL(string: "https://discord.com/favicon.ico")
+        case .discord: return URL(string: "https://github.com/discord.png")
         case .slack: return URL(string: "https://slack.com/favicon.ico")
         case .teams: return URL(string: "https://teams.microsoft.com/favicon.ico")
         case .whatsapp: return URL(string: "https://web.whatsapp.com/favicon.ico")
@@ -96,7 +97,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .instagram: return URL(string: "https://www.instagram.com/favicon.ico")
         case .x: return URL(string: "https://abs.twimg.com/favicons/twitter.3.ico")
         case .bluesky: return URL(string: "https://bsky.app/static/apple-touch-icon.png")
-        case .mastodon: return URL(string: "https://joinmastodon.org/logos/logo-purple.svg")
+        case .mastodon: return URL(string: "https://github.com/mastodon.png")
         case .linkedin: return URL(string: "https://www.linkedin.com/favicon.ico")
         case .gmail: return URL(string: "https://www.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png")
         case .outlook: return URL(string: "https://res.cdn.office.net/assets/mail/pwa/v1/pngs/apple-touch-icon.png")

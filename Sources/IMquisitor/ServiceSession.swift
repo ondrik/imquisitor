@@ -224,16 +224,27 @@ final class ServiceSession: NSObject {
         guard !iconFetched else { return }
         iconFetched = true
         let id = config.id
+        let fallback = config.kind.catalogIconURL
         webView.evaluateJavaScript(UserScripts.iconFinder) { [weak self] result, _ in
-            guard let string = result as? String,
-                  let url = URL(string: string),
-                  url.scheme == "https" || url.scheme == "http" else { return }
+            let pageIcon = (result as? String).flatMap(URL.init(string:))
+                .flatMap { $0.scheme == "https" || $0.scheme == "http" ? $0 : nil }
             Task { @MainActor [weak self] in
-                guard let response = try? await URLSession.shared.data(from: url),
-                      let image = NSImage(data: response.0), image.isValid else { return }
-                self?.model?.setIcon(image, for: id)
+                // The site's icon first, then the catalog icon (e.g. Discord's /favicon.ico is a 404).
+                for url in [pageIcon, fallback].compactMap({ $0 }) {
+                    if let image = await Self.loadIcon(url) {
+                        self?.model?.setIcon(image, for: id)
+                        return
+                    }
+                }
             }
         }
+    }
+
+    private static func loadIcon(_ url: URL) async -> NSImage? {
+        guard let (data, response) = try? await URLSession.shared.data(from: url) else { return nil }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
+        guard let image = NSImage(data: data), image.isValid, image.size.width > 0 else { return nil }
+        return image
     }
 
     // MARK: Downloads

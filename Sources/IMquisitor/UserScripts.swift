@@ -205,7 +205,10 @@ enum UserScripts {
       var best = null, bestScore = -1;
       document.querySelectorAll('link[rel]').forEach(function (l) {
         var rel = (l.getAttribute('rel') || '').toLowerCase();
-        if (rel.indexOf('icon') === -1) return;
+        if (rel.indexOf('icon') === -1 || rel.indexOf('mask-icon') !== -1) return;
+        // SVG icons are not drawn by NSImage reliably; prefer bitmaps.
+        var type = (l.getAttribute('type') || '').toLowerCase();
+        if (type.indexOf('svg') !== -1 || /\.svg(\?|#|$)/i.test(l.href)) return;
         var size = 0, sizes = l.getAttribute('sizes');
         if (sizes) { var m = sizes.match(/(\d+)/); if (m) size = parseInt(m[1], 10); }
         var score = size + (rel.indexOf('apple-touch-icon') !== -1 ? 1000 : 0);
