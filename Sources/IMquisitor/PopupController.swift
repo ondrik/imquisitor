@@ -13,7 +13,7 @@ final class PopupController: NSObject {
     private var finished = false
 
     init(configuration: WKWebViewConfiguration, features: WKWindowFeatures, session: ServiceSession) {
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = ServiceWebView(frame: .zero, configuration: configuration)
         self.features = features
         self.session = session
         super.init()

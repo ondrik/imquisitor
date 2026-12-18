@@ -62,7 +62,7 @@ final class ServiceSession: NSObject {
                                                      in: Self.autofillWorld))
         configuration.userContentController = contentController
 
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = ServiceWebView(frame: .zero, configuration: configuration)
         super.init()
 
         contentController.add(WeakScriptHandler(self), name: "imq")
