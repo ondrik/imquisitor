@@ -45,16 +45,31 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - macOS 14 (Sonoma) or newer.
 - Xcode 15+ or the Command Line Tools (Swift 5.9+), only needed to build it yourself.
 
-## Build and install
+## Install
+
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask ondrik/tap/imquisitor
+```
+
+or download `IMquisitor-<version>.zip` from the [releases](../../releases). The app is ad-hoc
+signed but not notarized: the Homebrew cask removes the quarantine flag for you; after a manual
+download run `xattr -dr com.apple.quarantine IMquisitor.app` once.
+
+To publish a release, push a tag such as `v0.2.0`: the Release workflow builds the app with that
+version, attaches the zip to a GitHub release and (if the `TAP_TOKEN` secret is set) updates the
+cask in [ondrik/homebrew-tap](https://github.com/ondrik/homebrew-tap).
+
+## Build it yourself
 
 ```sh
 ./scripts/make-app.sh                  # -> build/IMquisitor.app
 cp -R build/IMquisitor.app /Applications/
 ```
 
-Or download `IMquisitor.zip` from the artifacts of the latest
-[Build workflow run](../../actions/workflows/build.yml). That build is ad-hoc signed, not
-notarized, so remove the quarantine flag after unzipping:
+Development builds: `IMquisitor.zip` in the artifacts of the latest
+[Build workflow run](../../actions/workflows/build.yml) (also not notarized):
 
 ```sh
 xattr -dr com.apple.quarantine IMquisitor.app

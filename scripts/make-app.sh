@@ -30,6 +30,10 @@ cp Support/Info.plist "$APP/Contents/Info.plist"
 # Stamp the build: CI run number as the build number, plus commit and date (shown in Settings).
 PLIST="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER:-0}" "$PLIST"
+# A release tag (v1.2.3) sets the version shown to users.
+if [[ "${GITHUB_REF_TYPE:-}" == tag && "${GITHUB_REF_NAME:-}" =~ ^v([0-9]+(\.[0-9]+)*)$ ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${BASH_REMATCH[1]}" "$PLIST"
+fi
 /usr/libexec/PlistBuddy -c "Add :IMQCommit string $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" "$PLIST"
 /usr/libexec/PlistBuddy -c "Add :IMQBuildDate string $(date -u '+%Y-%m-%d %H:%M UTC')" "$PLIST"
 # App icon: Support/AppIcon.png (1024×1024, transparent margins per Apple's icon grid)
