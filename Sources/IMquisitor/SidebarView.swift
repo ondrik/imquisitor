@@ -153,7 +153,9 @@ private struct ServiceButton: View {
         }
         // Spring-loading: hold a dragged file over a service to switch to it, then drop it
         // into the chat. The page itself receives the drop (WebKit passes it to the site).
-        .onDrop(of: [.fileURL, .image, .url, .text], isTargeted: $dragOver) { _ in false }
+        // .item: also file promises, e.g. the floating screenshot thumbnail, which
+        // offers no file URL until it is dropped.
+        .onDrop(of: [.item], isTargeted: $dragOver) { _ in false }
         .onChange(of: dragOver) { _, over in
             guard over else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
