@@ -177,6 +177,21 @@ private struct UpdateSettings: View {
     @ObservedObject var updates: UpdateWatcher
 
     var body: some View {
+        Toggle("Check for new versions automatically", isOn: $updates.checkAutomatically)
+        LabeledContent {
+            Button("Check Now") { Task { await updates.checkForUpdates(userInitiated: true) } }
+        } label: {
+            Text(updates.lastCheck ?? "Not checked yet.")
+                .foregroundStyle(.secondary)
+        }
+        if updates.installedVersion == nil, let release = updates.available {
+            LabeledContent("IMquisitor \(release.version) is available") {
+                Button(UpdateWatcher.installedByHomebrew ? "Update…" : "Install and Restart…") {
+                    updates.offerAvailable()
+                }
+                .disabled(updates.installing)
+            }
+        }
         Toggle("After an update, restart automatically while IMquisitor is in the background",
                isOn: $updates.autoRestart)
         if let version = updates.installedVersion {

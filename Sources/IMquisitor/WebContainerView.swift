@@ -11,12 +11,19 @@ final class WebContainerView: NSView {
     private let model: AppModel
     private let placeholder = NSTextField(labelWithString: "No services yet. Press ⌘N or click + to add one.")
     private let overlay: NSHostingView<ContentOverlay>
+    /// Find in page (⌘F), floating at the top right above the selected web view.
+    private let findBar: NSHostingView<FindBarView>
+    private static let findBarSize = NSSize(width: 400, height: 44)
     private var cancellables = Set<AnyCancellable>()
 
     init(model: AppModel) {
         self.model = model
         overlay = NSHostingView(rootView: ContentOverlay(model: model))
+        findBar = NSHostingView(rootView: FindBarView(find: model.find))
         super.init(frame: .zero)
+        findBar.sizingOptions = []
+        findBar.isHidden = true
+        addSubview(findBar)
         overlay.sizingOptions = []
         overlay.autoresizingMask = [.width, .height]
         overlay.isHidden = true
@@ -35,6 +42,7 @@ final class WebContainerView: NSView {
         model.$services.combineLatest(model.$selectedID, model.$editorRequest, model.$showingSettings)
             .map { _ in () }
             .merge(with: model.$asleep.map { _ in () })
+            .merge(with: model.find.$visible.map { _ in () })
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
             .store(in: &cancellables)
@@ -108,24 +116,43 @@ final class WebContainerView: NSView {
             overlay.frame = bounds
             addSubview(overlay, positioned: .above, relativeTo: nil)
         }
-        orderSubviews(selected: selectedView, overlayShown: showOverlay)
+        let showFind = model.find.visible && !showOverlay && selectedView != nil
+        orderSubviews(selected: selectedView, overlayShown: showOverlay, findShown: showFind)
         let opening = showOverlay && overlay.isHidden
+        let openingFind = showFind && findBar.isHidden
         overlay.isHidden = !showOverlay
+        findBar.isHidden = !showFind
+        if showFind { positionFindBar() }
         selectedView?.isHidden = showOverlay
         placeholder.isHidden = !model.services.isEmpty || showOverlay
         if opening {
             window?.makeFirstResponder(overlay)
-        } else if !showOverlay {
+        } else if openingFind {
+            window?.makeFirstResponder(findBar)
+        } else if !showOverlay && !showFind {
             focusSelected(selectedView)
         }
+    }
+
+    override func layout() {
+        super.layout()
+        positionFindBar()
+    }
+
+    private func positionFindBar() {
+        let size = Self.findBarSize
+        let width = min(size.width, max(bounds.width - 24, 200))
+        let y = isFlipped ? 8 : bounds.height - size.height - 8
+        findBar.frame = NSRect(x: bounds.maxX - width - 12, y: y, width: width, height: size.height)
     }
 
     /// AppKit sends a drag to the topmost view under the pointer, even when that view is
     /// hidden. So the selected web view must be the topmost one (below the overlay when
     /// that is shown), or drops land on a hidden service.
-    private func orderSubviews(selected: WKWebView?, overlayShown: Bool) {
+    private func orderSubviews(selected: WKWebView?, overlayShown: Bool, findShown: Bool) {
         let ranks = ZOrder()
         ranks.rank[ObjectIdentifier(overlay)] = overlayShown ? 3 : -1
+        ranks.rank[ObjectIdentifier(findBar)] = findShown ? 4 : -2
         if let selected { ranks.rank[ObjectIdentifier(selected)] = 2 }
         for view in subviews where view is WKWebView && view !== selected {
             ranks.rank[ObjectIdentifier(view)] = 1

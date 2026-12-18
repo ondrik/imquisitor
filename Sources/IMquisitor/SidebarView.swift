@@ -71,12 +71,27 @@ struct SidebarView: View {
     }
 }
 
-/// Shown when a newer IMquisitor has been installed (e.g. by `brew upgrade`): restarts into it.
+/// Green: a newer IMquisitor has been installed (e.g. by `brew upgrade`); click to restart into it.
+/// Blue: a newer release is available on GitHub; click for the update dialog.
 private struct UpdateButton: View {
     @ObservedObject var updates: UpdateWatcher
 
     var body: some View {
-        if let version = updates.installedVersion {
+        if updates.installedVersion == nil, let release = updates.available {
+            Button {
+                updates.offerAvailable()
+            } label: {
+                Image(systemName: updates.installing ? "hourglass.circle.fill" : "arrow.down.circle.fill")
+                    .font(.system(size: 17))
+                    .frame(width: 36, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .disabled(updates.installing)
+            .help(updates.installing ? "Installing IMquisitor \(release.version)…"
+                                     : "IMquisitor \(release.version) is available. Click to update.")
+        } else if let version = updates.installedVersion {
             Button {
                 updates.restart()
             } label: {

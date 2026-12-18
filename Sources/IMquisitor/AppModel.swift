@@ -28,6 +28,8 @@ final class AppModel: ObservableObject {
 
     /// Restarts into a newer version installed over this one (e.g. by Homebrew).
     let updates = UpdateWatcher()
+    /// Find in page (⌘F) for the selected service.
+    let find = FindController()
 
     /// Set by the app delegate; brings the main window to the front.
     var showWindow: (() -> Void)?
@@ -56,6 +58,7 @@ final class AppModel: ObservableObject {
             let icon = service.customIcon ? Storage.loadCustomIcon(service.id) : Storage.loadIcon(service.id)
             if let icon { icons[service.id] = icon }
         }
+        find.model = self
     }
 
     // MARK: Sessions
@@ -126,6 +129,7 @@ final class AppModel: ObservableObject {
         // Switching to a service closes the add/edit page, like leaving a tab.
         if editorRequest != nil { editorRequest = nil }
         if showingSettings { showingSettings = false }
+        if id != selectedID { find.hide() }
         if let id { wake(id) }
         guard id != selectedID else { return }
         // The service being left counts as active until now.

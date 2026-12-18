@@ -164,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About IMquisitor",
                         action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        addItem(to: appMenu, "Check for Updates…", #selector(checkForUpdates(_:)), "")
         appMenu.addItem(.separator())
         addItem(to: appMenu, "Settings…", #selector(openSettings(_:)), ",")
         appMenu.addItem(.separator())
@@ -189,6 +190,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         editMenu.addItem(withTitle: "Paste and Match Style", action: Selector(("pasteAsPlainText:")), keyEquivalent: "v")
             .keyEquivalentModifierMask = [.command, .option, .shift]
         editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(.separator())
+        addItem(to: editMenu, "Find…", #selector(findInPage(_:)), "f")
+        addItem(to: editMenu, "Find Next", #selector(findNext(_:)), "g")
+        addItem(to: editMenu, "Find Previous", #selector(findPrevious(_:)), "g")
+            .keyEquivalentModifierMask = [.command, .shift]
         addSubmenu(editMenu, to: main)
 
         let viewMenu = NSMenu(title: "View")
@@ -215,6 +221,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         addItem(to: windowMenu, "IMquisitor", #selector(showMainWindow(_:)), "")
         addSubmenu(windowMenu, to: main)
         NSApp.windowsMenu = windowMenu
+
+        let helpMenu = NSMenu(title: "Help")
+        addItem(to: helpMenu, "Copy Diagnostics", #selector(copyDiagnostics(_:)), "")
+        addItem(to: helpMenu, "Report an Issue…", #selector(reportIssue(_:)), "")
+        addItem(to: helpMenu, "IMquisitor on GitHub", #selector(openHomepage(_:)), "")
+        addSubmenu(helpMenu, to: main)
+        NSApp.helpMenu = helpMenu
 
         NSApp.mainMenu = main
     }
@@ -269,6 +282,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func zoomReset(_ sender: Any?) { model.zoom(by: nil) }
     @objc private func showMainWindow(_ sender: Any?) { showWindow() }
     @objc private func openSettings(_ sender: Any?) { model.openSettings() }
+    @objc private func findInPage(_ sender: Any?) { model.find.show() }
+    @objc private func checkForUpdates(_ sender: Any?) {
+        Task { await model.updates.checkForUpdates(userInitiated: true) }
+    }
+    @objc private func copyDiagnostics(_ sender: Any?) { Diagnostics.copy(model: model) }
+    @objc private func reportIssue(_ sender: Any?) { NSWorkspace.shared.open(Diagnostics.issuesURL) }
+    @objc private func openHomepage(_ sender: Any?) {
+        NSWorkspace.shared.open(URL(string: "https://github.com/ondrik/imquisitor")!)
+    }
+    @objc private func findNext(_ sender: Any?) { model.find.next() }
+    @objc private func findPrevious(_ sender: Any?) { model.find.previous() }
 
     @objc private func addService(_ sender: Any?) {
         model.requestEditor(nil)

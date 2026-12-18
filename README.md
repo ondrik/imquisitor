@@ -13,6 +13,10 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 - **Native notifications**: the web Notifications API is replaced with a shim that posts macOS notifications. Clicking one opens the right service and conversation.
 - **Enable / disable** a service (right-click its icon, the editor, or Settings → Services). A
   disabled service is not loaded and sends no notifications, but stays signed in.
+- **Find in page**: `⌘F` opens a search bar for the selected service (`⌘G` / `⇧⌘G` for the next and
+  previous match, Esc closes it).
+- **Help → Copy Diagnostics** copies a report for bug reports (version, macOS, settings, the type and
+  host of each service, recent log messages) to the clipboard.
 - **Drag and drop files** into a chat to send them.
   Hold a dragged file over a service's icon in the sidebar to switch to it first.
   Pictures dragged in without a ready file (e.g. from some apps) are saved to a temporary file by
@@ -57,6 +61,10 @@ brew install --cask ondrik/tap/imquisitor
 or download `IMquisitor-<version>.zip` from the [releases](../../releases). The app is ad-hoc
 signed but not notarized: the Homebrew cask removes the quarantine flag for you; after a manual
 download run `xattr -dr com.apple.quarantine IMquisitor.app` once.
+
+IMquisitor checks GitHub for new releases every 6 hours (Settings → General → About, or
+IMquisitor → Check for Updates…). A blue arrow in the sidebar offers the update: Homebrew installs
+get the `brew upgrade` command, other installs can download it and restart in place.
 
 When a newer version is installed over a running IMquisitor (e.g. by `brew upgrade`), it
 restarts into it by itself while it is in the background; while you are using it, a green
