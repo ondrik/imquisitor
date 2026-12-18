@@ -19,11 +19,14 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
     /// Unload the service after it has not been looked at for this many minutes (nil = never).
     /// It is loaded again when selected; while unloaded it sends no notifications.
     var sleepAfterMinutes: Int?
+    /// While asleep, load the service in the background every this many minutes for about a
+    /// minute to refresh its unread badge, then let it sleep again (nil = never).
+    var checkWhileAsleepMinutes: Int?
 
     init(id: UUID = UUID(), kind: ServiceKind, name: String, url: URL,
          notifications: Bool = true, customUserAgent: String? = nil, zoom: Double? = nil,
          autofill: Bool = true, customIcon: Bool = false,
-         enabled: Bool = true, sleepAfterMinutes: Int? = nil) {
+         enabled: Bool = true, sleepAfterMinutes: Int? = nil, checkWhileAsleepMinutes: Int? = nil) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -35,10 +38,12 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         self.customIcon = customIcon
         self.enabled = enabled
         self.sleepAfterMinutes = sleepAfterMinutes
+        self.checkWhileAsleepMinutes = checkWhileAsleepMinutes
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, name, url, notifications, customUserAgent, zoom, autofill, customIcon, enabled, sleepAfterMinutes
+        case id, kind, name, url, notifications, customUserAgent, zoom, autofill, customIcon, enabled, sleepAfterMinutes,
+             checkWhileAsleepMinutes
     }
 
     // Tolerant decoding so that older/newer config files keep loading.
@@ -55,6 +60,7 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         customIcon = try c.decodeIfPresent(Bool.self, forKey: .customIcon) ?? false
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         sleepAfterMinutes = try? c.decodeIfPresent(Int.self, forKey: .sleepAfterMinutes)
+        checkWhileAsleepMinutes = try? c.decodeIfPresent(Int.self, forKey: .checkWhileAsleepMinutes)
     }
 
     var internalHosts: [String] {

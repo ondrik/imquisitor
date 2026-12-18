@@ -37,6 +37,12 @@ final class AppModel: ObservableObject {
     private var sessions: [UUID: ServiceSession] = [:]
     /// When each service was last shown (or loaded); drives the inactivity timer.
     private var lastActive: [UUID: Date] = [:]
+    /// Sleeping services loaded briefly to refresh their unread badge, with the start time.
+    private var peeking: [UUID: Date] = [:]
+    /// When each sleeping service went to sleep or was last checked.
+    private var lastPeek: [UUID: Date] = [:]
+    /// How long a background check keeps a sleeping service loaded.
+    private static let peekDuration: TimeInterval = 75
     private var sleepTimer: Timer?
 
     private enum Keys {
@@ -90,9 +96,23 @@ final class AppModel: ObservableObject {
     /// The selected service never sleeps, even when the window is in the background.
     private func sleepIdleServices() {
         let now = Date()
+        // Background checks of sleeping services: start due ones, end finished ones.
+        for (id, started) in peeking where now.timeIntervalSince(started) >= Self.peekDuration {
+            peeking[id] = nil
+            sleep(id)
+        }
+        for config in services where asleep.contains(config.id) {
+            guard let minutes = config.checkWhileAsleepMinutes, minutes > 0, config.enabled else { continue }
+            let since = lastPeek[config.id] ?? now
+            if lastPeek[config.id] == nil { lastPeek[config.id] = now }
+            if now.timeIntervalSince(since) >= TimeInterval(minutes * 60) {
+                peek(config.id)
+            }
+        }
         for config in services {
             guard let minutes = config.sleepAfterMinutes, minutes > 0,
-                  config.id != selectedID, sessions[config.id] != nil else { continue }
+                  config.id != selectedID, sessions[config.id] != nil,
+                  peeking[config.id] == nil else { continue }
             let since = lastActive[config.id] ?? now
             if now.timeIntervalSince(since) >= TimeInterval(minutes * 60) {
                 sleep(config.id)
@@ -105,12 +125,28 @@ final class AppModel: ObservableObject {
         // The selected service would be woken right away, so it never sleeps.
         guard service(id)?.enabled == true, id != selectedID, !asleep.contains(id) else { return }
         asleep.insert(id)
+        peeking[id] = nil
+        lastPeek[id] = Date()
         sessions.removeValue(forKey: id)?.teardown()
         // The last known unread badge stays, so you still see that something was waiting.
     }
 
+    /// Loads a sleeping service for a short while in the background, so that its page
+    /// updates the unread badge (and may notify), then it goes back to sleep.
+    private func peek(_ id: UUID) {
+        guard asleep.remove(id) != nil else { return }
+        peeking[id] = Date()
+        lastPeek[id] = Date()
+        _ = session(for: id)
+    }
+
     /// Loads a sleeping service again.
     func wake(_ id: UUID) {
+        // Selected during a background check: it simply stays awake.
+        if peeking.removeValue(forKey: id) != nil {
+            lastActive[id] = Date()
+            return
+        }
         guard asleep.remove(id) != nil else { return }
         lastActive[id] = Date()
         _ = session(for: id)
@@ -261,6 +297,8 @@ final class AppModel: ObservableObject {
         sessions.removeValue(forKey: id)?.teardown()
         asleep.remove(id)
         lastActive[id] = nil
+        peeking[id] = nil
+        lastPeek[id] = nil
         unread[id] = nil
         icons[id] = nil
         Storage.deleteIcon(id)
