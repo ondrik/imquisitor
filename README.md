@@ -5,6 +5,8 @@ WhatsApp, Telegram, Messenger, Google Chat, Google Messages, Zulip, Mattermost, 
 Element/Matrix, Instagram, X, Bluesky, Mastodon, LinkedIn, Gmail, Outlook, or any web app) into one window with a sidebar, in the spirit of Rambox/Ferdium, but built on
 Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 
+Website: <https://ondrik.github.io/imquisitor/>
+
 ## Features
 
 - **Sidebar switching**: click an icon, `⌘1`–`⌘9`, `⌃⇥` / `⌃⇧⇥`, `⌥⌘↓` / `⌥⌘↑`, or `⌘J` to jump to the next service with unread messages.

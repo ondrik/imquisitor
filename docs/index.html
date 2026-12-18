@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMquisitor: all your web chats in one native Mac window</title>
+<meta name="description" content="A small, native macOS app that puts Slack, Discord, Teams, WhatsApp, Telegram and any other web chat into one window with a sidebar. Free and open source.">
+<meta property="og:title" content="IMquisitor">
+<meta property="og:description" content="All your web chats in one native Mac window. Free and open source.">
+<meta property="og:image" content="https://ondrik.github.io/imquisitor/og.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+  :root {
+    --bg: #0b1029;
+    --bg2: #121a3d;
+    --panel: #182250;
+    --line: rgba(255,255,255,.09);
+    --text: #e9ecf8;
+    --muted: #9aa3c7;
+    --violet: #8b5cf6;
+    --blue: #38bdf8;
+    --green: #34d399;
+    --orange: #fb923c;
+    --red: #f43f5e;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--text); background: var(--bg);
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, kbd, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  kbd {
+    font-size: .8em; padding: .1em .45em; border-radius: 5px;
+    background: rgba(255,255,255,.08); border: 1px solid var(--line); border-bottom-width: 2px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  /* Header */
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); }
+  .brand img { width: 30px; height: 30px; }
+  nav a { color: var(--muted); margin-left: 22px; font-size: 15px; }
+  nav a:hover { color: var(--text); text-decoration: none; }
+
+  /* Hero */
+  .hero {
+    position: relative; text-align: center; padding: 56px 0 40px; overflow: hidden;
+  }
+  .hero::before {
+    content: ""; position: absolute; inset: -30% -10% auto; height: 640px; z-index: -1;
+    background:
+      radial-gradient(closest-side, rgba(139,92,246,.35), transparent) 25% 40% / 520px 420px no-repeat,
+      radial-gradient(closest-side, rgba(56,189,248,.28), transparent) 55% 20% / 520px 420px no-repeat,
+      radial-gradient(closest-side, rgba(52,211,153,.22), transparent) 78% 45% / 460px 380px no-repeat,
+      radial-gradient(closest-side, rgba(251,146,60,.18), transparent) 62% 75% / 420px 340px no-repeat;
+    filter: blur(10px);
+  }
+  .hero .icon { width: 132px; height: 132px; filter: drop-shadow(0 18px 40px rgba(0,0,0,.5)); }
+  h1 {
+    font-size: clamp(36px, 6vw, 62px); line-height: 1.08; letter-spacing: -.02em;
+    margin: 22px auto 16px; max-width: 14em;
+  }
+  h1 .grad {
+    background: linear-gradient(90deg, var(--violet), var(--blue) 40%, var(--green) 70%, var(--orange));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lede { color: var(--muted); font-size: 20px; max-width: 36em; margin: 0 auto 30px; }
+  .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; align-items: center; }
+  .cmd {
+    display: inline-flex; align-items: center; gap: 12px;
+    background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 10px 10px 18px; font-size: 15px;
+  }
+  .cmd code::before { content: "$ "; color: var(--muted); }
+  .cmd button, .btn {
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; border-radius: 8px;
+    border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--text);
+    padding: 7px 12px;
+  }
+  .cmd button:hover, .btn:hover { background: rgba(255,255,255,.14); text-decoration: none; }
+  .btn.primary {
+    background: linear-gradient(135deg, var(--violet), var(--blue)); border: 0; padding: 12px 20px; font-size: 15px;
+  }
+  .small { color: var(--muted); font-size: 14px; margin-top: 16px; }
+
+  /* App mock */
+  .shot { margin: 46px auto 0; max-width: 940px; perspective: 1600px; }
+  .window {
+    border-radius: 12px; overflow: hidden; background: #f6f6f8; color: #1f2333;
+    box-shadow: 0 40px 100px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.12);
+    display: grid; grid-template-columns: 74px 1fr; grid-template-rows: 30px 420px; text-align: left;
+    transform: rotateX(4deg); transform-origin: 50% 0;
+  }
+  .titlebar {
+    grid-column: 1 / -1; background: #e9e9ee; display: flex; align-items: center; gap: 8px;
+    padding: 0 12px; border-bottom: 1px solid #d6d6dd;
+  }
+  .titlebar i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .titlebar i:nth-child(1) { background: #ff5f57; }
+  .titlebar i:nth-child(2) { background: #febc2e; }
+  .titlebar i:nth-child(3) { background: #28c840; }
+  .titlebar span { margin: 0 auto; font-size: 13px; color: #6b6f80; font-weight: 600; transform: translateX(-24px); }
+  .side {
+    background: #1d2140; display: flex; flex-direction: column; align-items: center;
+    gap: 14px; padding: 14px 0; position: relative;
+  }
+  .svc { position: relative; width: 40px; height: 40px; }
+  .svc b {
+    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px;
+    color: #fff; font-size: 17px; font-weight: 700;
+  }
+  .svc.sel::before {
+    content: ""; position: absolute; left: -17px; top: 8px; width: 4px; height: 24px;
+    border-radius: 0 3px 3px 0; background: #fff;
+  }
+  .svc .key {
+    position: absolute; left: -13px; top: 7px; width: 9px; text-align: center;
+    font-size: 8px; line-height: 1.05; color: rgba(255,255,255,.45);
+  }
+  .svc.sel .key { display: none; }
+  .badge {
+    position: absolute; right: -6px; top: -5px; min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700;
+    display: grid; place-items: center; border: 2px solid #1d2140;
+  }
+  .moon {
+    position: absolute; right: -5px; bottom: -4px; width: 17px; height: 17px; border-radius: 50%;
+    background: #1d2140; display: grid; place-items: center; font-size: 10px;
+  }
+  .svc.asleep b { opacity: .45; }
+  .side .gear { margin-top: auto; color: rgba(255,255,255,.5); font-size: 18px; }
+  .main { display: grid; grid-template-columns: 210px 1fr; background: #fff; min-width: 0; }
+  .chans { background: #f3f2f7; border-right: 1px solid #e4e3ea; padding: 16px 12px; font-size: 14px; }
+  .chans h4 { margin: 0 0 12px; font-size: 15px; }
+  .chans div { padding: 5px 8px; border-radius: 6px; color: #555a6e; }
+  .chans div.on { background: #6d4ee6; color: #fff; }
+  .chans div.unread { font-weight: 700; color: #1f2333; }
+  .chat { display: flex; flex-direction: column; padding: 16px 20px; gap: 14px; min-width: 0; }
+  .chat header { font-weight: 700; border-bottom: 1px solid #eee; padding-bottom: 10px; font-size: 15px; }
+  .msg { display: flex; gap: 10px; font-size: 14px; line-height: 1.45; }
+  .msg .av { flex: none; width: 34px; height: 34px; border-radius: 8px; }
+  .msg strong { display: block; font-size: 13.5px; }
+  .msg p { margin: 0; color: #3b3f52; }
+  .file {
+    display: inline-flex; gap: 10px; align-items: center; margin-top: 6px; padding: 8px 12px;
+    border: 1px solid #e4e3ea; border-radius: 8px; font-size: 13px; color: #3b3f52;
+  }
+  .file em { font-style: normal; background: #e8473c; color: #fff; font-size: 10px; font-weight: 700; padding: 3px 5px; border-radius: 4px; }
+  .compose {
+    margin-top: auto; border: 1px solid #d9d8e2; border-radius: 10px; padding: 10px 14px;
+    color: #9a9db0; font-size: 14px;
+  }
+  .findbar {
+    position: absolute; right: 14px; top: 42px; background: rgba(255,255,255,.96);
+    border: 1px solid #d9d8e2; border-radius: 9px; box-shadow: 0 8px 24px rgba(0,0,0,.15);
+    padding: 6px 8px; display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: #555;
+  }
+  .findbar span:first-child { border: 1px solid #cfcfd8; border-radius: 6px; padding: 2px 8px; min-width: 120px; color: #1f2333; }
+  .window-wrap { position: relative; }
+
+  /* Sections */
+  section { padding: 84px 0 0; }
+  h2 { font-size: clamp(28px, 4vw, 38px); letter-spacing: -.015em; margin: 0 0 10px; text-align: center; }
+  .sub { color: var(--muted); text-align: center; max-width: 38em; margin: 0 auto 40px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  .card {
+    background: linear-gradient(180deg, var(--panel), var(--bg2)); border: 1px solid var(--line);
+    border-radius: 16px; padding: 22px 22px 20px;
+  }
+  .card h3 { margin: 10px 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .dot {
+    width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-size: 19px;
+  }
+  .c1 { background: rgba(139,92,246,.2); } .c2 { background: rgba(56,189,248,.2); }
+  .c3 { background: rgba(52,211,153,.2); } .c4 { background: rgba(251,146,60,.2); }
+
+  .services { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 860px; margin: 0 auto; }
+  .services span {
+    padding: 7px 14px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid var(--line);
+    font-size: 15px;
+  }
+  .services span.any { background: linear-gradient(135deg, rgba(139,92,246,.35), rgba(56,189,248,.35)); }
+
+  .compare { max-width: 760px; margin: 0 auto; border-collapse: collapse; width: 100%; font-size: 15.5px; }
+  .compare th, .compare td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; }
+  .compare th { color: var(--muted); font-weight: 600; }
+  .compare td:first-child { color: var(--muted); }
+
+  .steps { counter-reset: s; max-width: 760px; margin: 0 auto; padding: 0; list-style: none; }
+  .steps li { counter-increment: s; position: relative; padding: 0 0 26px 54px; }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: -2px; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; background: var(--panel); border: 1px solid var(--line);
+  }
+  .steps h3 { margin: 0 0 6px; font-size: 18px; }
+  .steps p { margin: 0 0 8px; color: var(--muted); }
+  pre {
+    margin: 8px 0 0; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 16px; overflow-x: auto; font-size: 14px;
+  }
+  .note {
+    max-width: 760px; margin: 10px auto 0; padding: 14px 18px; border-radius: 12px; font-size: 15px;
+    background: rgba(251,146,60,.08); border: 1px solid rgba(251,146,60,.25); color: #f3d9c4;
+  }
+
+  footer { margin-top: 96px; padding: 30px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  @media (max-width: 760px) {
+    nav a:not(.gh) { display: none; }
+    .window { grid-template-rows: 30px 380px; transform: none; }
+    .main { grid-template-columns: 1fr; }
+    .chans, .findbar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#"><img src="favicon.png" alt="">IMquisitor</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#services">Services</a>
+      <a href="#install">Install</a>
+      <a class="gh" href="https://github.com/ondrik/imquisitor">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <img class="icon" src="icon.png" alt="IMquisitor app icon">
+    <h1>All your chats, <span class="grad">one native Mac window</span>.</h1>
+    <p class="lede">
+      IMquisitor puts Slack, Discord, Teams, WhatsApp, Telegram and any other web chat side by side
+      in one window with a sidebar, unread badges and real macOS notifications. It's built with Swift
+      and WebKit instead of Electron, so it stays small and quick.
+    </p>
+    <div class="cta">
+      <div class="cmd"><code id="brew">brew install --cask ondrik/tap/imquisitor</code><button type="button" data-copy="brew">Copy</button></div>
+      <a class="btn primary" href="https://github.com/ondrik/imquisitor/releases/latest">Download</a>
+    </div>
+    <p class="small">Free and open source (MIT) · macOS 14 Sonoma or newer · Apple silicon and Intel</p>
+
+    <div class="shot" aria-hidden="true">
+      <div class="window-wrap">
+        <div class="window">
+          <div class="titlebar"><i></i><i></i><i></i><span>IMquisitor</span></div>
+          <div class="side">
+            <div class="svc sel"><b style="background:#6d4ee6">T</b><span class="badge">3</span></div>
+            <div class="svc"><span class="key">⌘<br>2</span><b style="background:#2f8cf0">W</b><span class="badge">12</span></div>
+            <div class="svc"><span class="key">⌘<br>3</span><b style="background:#21b36b">F</b></div>
+            <div class="svc"><span class="key">⌘<br>4</span><b style="background:#f07c2f">G</b><span class="badge">•</span></div>
+            <div class="svc asleep"><span class="key">⌘<br>5</span><b style="background:#d6457c">C</b><span class="moon">🌙</span></div>
+            <div class="svc"><span class="key">⌘<br>6</span><b style="background:#13a3b5">M</b></div>
+            <span class="gear">⚙︎</span>
+          </div>
+          <div class="main">
+            <div class="chans">
+              <h4>Team chat</h4>
+              <div># general</div>
+              <div class="on"># release</div>
+              <div class="unread"># design</div>
+              <div># random</div>
+              <div style="margin-top:10px">Ada Chen</div>
+              <div class="unread">Sam Novak</div>
+            </div>
+            <div class="chat">
+              <header># release</header>
+              <div class="msg"><span class="av" style="background:#f0b429"></span>
+                <div><strong>Ada Chen</strong><p>The build is green. Can someone check the notes before we tag?</p></div></div>
+              <div class="msg"><span class="av" style="background:#57c4a2"></span>
+                <div><strong>Sam Novak</strong><p>Dragged the screenshot straight from the corner of my screen, here you go:</p>
+                  <span class="file"><em>PNG</em> Screenshot 2026-12-18.png · 412 KB</span></div></div>
+              <div class="msg"><span class="av" style="background:#8b7cf6"></span>
+                <div><strong>You</strong><p>Looks good to me. Tagging now 🚀</p></div></div>
+              <div class="compose">Message #release</div>
+            </div>
+          </div>
+        </div>
+        <div class="findbar"><span>release notes</span><span>2 of 5</span><span>‹ ›</span></div>
+      </div>
+    </div>
+  </div>
+
+  <section id="features">
+    <h2>Everything a chat switcher should do</h2>
+    <p class="sub">The good parts of Rambox and Ferdium, as a small app that looks and behaves like it belongs on your Mac.</p>
+    <div class="grid">
+      <div class="card"><div class="dot c1">⌘</div><h3>Switch in a keystroke</h3>
+        <p>Click an icon or press <kbd>⌘1</kbd>–<kbd>⌘9</kbd>. <kbd>⌃⇥</kbd> cycles through services, and <kbd>⌘J</kbd> jumps to the next one with unread messages.</p></div>
+      <div class="card"><div class="dot c2">🔔</div><h3>Badges and real notifications</h3>
+        <p>Unread counts appear in the sidebar and on the Dock icon. Notifications are native macOS ones, and clicking one opens the right conversation. Do Not Disturb is a click away.</p></div>
+      <div class="card"><div class="dot c3">👥</div><h3>Separate sessions</h3>
+        <p>Every service keeps its own cookies and storage, so you can stay signed in to work and personal accounts of the same service at once.</p></div>
+      <div class="card"><div class="dot c4">🌙</div><h3>Sleep when unused</h3>
+        <p>Services you rarely open can unload themselves after a while to save memory. If you like, they still wake up now and then, from every few minutes to once a day, to check for new messages.</p></div>
+      <div class="card"><div class="dot c1">📎</div><h3>Drag and drop anything</h3>
+        <p>Drop files from Finder, a fresh screenshot or a picture from a web page into a chat to send it. Hold it over a sidebar icon to switch services first.</p></div>
+      <div class="card"><div class="dot c2">🔍</div><h3>Find in page</h3>
+        <p><kbd>⌘F</kbd> searches the open conversation, and <kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> step through the matches.</p></div>
+      <div class="card"><div class="dot c3">🔑</div><h3>Saved logins in your Keychain</h3>
+        <p>You can store a username and password per service in your macOS Keychain. Sign-in forms are filled only on the service's own HTTPS pages.</p></div>
+      <div class="card"><div class="dot c4">⬆︎</div><h3>Keeps itself up to date</h3>
+        <p>IMquisitor tells you when a new release is out. When it's upgraded with Homebrew, it restarts into the new version by itself.</p></div>
+      <div class="card"><div class="dot c1">🎨</div><h3>Make it yours</h3>
+        <p>Use your own icons to tell several servers apart, reorder the sidebar by dragging, set the zoom for each service, or change its user agent.</p></div>
+    </div>
+  </section>
+
+  <section id="services">
+    <h2>Works with the services you already use</h2>
+    <p class="sub">Pick one from the built-in catalog, or add any web app by its address.</p>
+    <div class="services">
+      <span>Slack</span><span>Discord</span><span>Microsoft Teams</span><span>WhatsApp</span><span>Telegram</span>
+      <span>Messenger</span><span>Google Chat</span><span>Google Messages</span><span>Zulip</span><span>Mattermost</span>
+      <span>Rocket.Chat</span><span>Element / Matrix</span><span>Instagram</span><span>X</span><span>Bluesky</span>
+      <span>Mastodon</span><span>LinkedIn</span><span>Gmail</span><span>Outlook</span><span class="any">…or any web app</span>
+    </div>
+  </section>
+
+  <section id="why">
+    <h2>Why another one?</h2>
+    <p class="sub">Most chat switchers bundle a whole copy of Chrome. IMquisitor uses the WebKit engine that's already part of macOS.</p>
+    <table class="compare">
+      <tr><th></th><th>IMquisitor</th><th>Electron-based switchers</th></tr>
+      <tr><td>Built with</td><td>Swift, AppKit/SwiftUI, WebKit</td><td>Bundled Chromium + Node.js</td></tr>
+      <tr><td>Feels like</td><td>A Mac app: native menus, shortcuts, notifications</td><td>A web page in a frame</td></tr>
+      <tr><td>Account or subscription</td><td>None. No telemetry either.</td><td>Often required for some features</td></tr>
+      <tr><td>Source</td><td>Open, MIT license</td><td>Varies</td></tr>
+    </table>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p class="sub">You need macOS 14 Sonoma or newer.</p>
+    <ol class="steps">
+      <li><h3>With Homebrew (recommended)</h3>
+        <p>This command installs the app and keeps it updatable with <code>brew upgrade</code>.</p>
+        <pre><code>brew install --cask ondrik/tap/imquisitor</code></pre></li>
+      <li><h3>Or download it</h3>
+        <p>Get <code>IMquisitor-&lt;version&gt;.zip</code> from the <a href="https://github.com/ondrik/imquisitor/releases/latest">latest release</a>, unzip it and move <code>IMquisitor.app</code> to Applications. Then run this once:</p>
+        <pre><code>xattr -dr com.apple.quarantine /Applications/IMquisitor.app</code></pre></li>
+      <li><h3>Add your services</h3>
+        <p>Click <strong>+</strong> in the sidebar, choose a service from the catalog and sign in as you would in a browser.</p></li>
+    </ol>
+    <p class="note">IMquisitor is a hobby project and isn't notarized by Apple, which is why the quarantine flag has to be removed after a manual download. The Homebrew cask does this for you. The <a href="https://github.com/ondrik/imquisitor">source is on GitHub</a> if you'd rather build it yourself.</p>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>IMquisitor · MIT license</span>
+    <span><a href="https://github.com/ondrik/imquisitor">Source</a> · <a href="https://github.com/ondrik/imquisitor/releases">Releases</a> · <a href="https://github.com/ondrik/imquisitor/issues">Report an issue</a></span>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = document.getElementById(b.dataset.copy).textContent;
+      navigator.clipboard.writeText(text).then(function () {
+        b.textContent = "Copied";
+        setTimeout(function () { b.textContent = "Copy"; }, 1500);
+      });
+    });
+  });
+</script>
+</body>
+</html>
