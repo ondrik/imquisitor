@@ -236,9 +236,9 @@ final class ServiceWebView: WKWebView {
             let result = try await callAsyncJavaScript(Self.deliverScript,
                                                        arguments: ["files": files, "x": Double(point.x), "y": Double(point.y)],
                                                        contentWorld: .page)
-            let how = String(describing: result)
-            dragLog.notice("page took the dropped files via: \(how, privacy: .public)")
-            if (result as? String) == "none" {
+            let report = result as? String ?? String(describing: result)
+            dragLog.notice("page delivery: \(report, privacy: .public)")
+            if report.contains("\"via\":\"none\"") {
                 NSLog("IMquisitor: the page ignored the dropped files")
                 NSSound.beep()
             }
@@ -248,7 +248,13 @@ final class ServiceWebView: WKWebView {
         }
     }
 
+    /// Tries, in order: a paste into the message field, a drop at the drop point, and the
+    /// page's own file-upload input. Returns a JSON report of each step for the log.
     private static let deliverScript = """
+    const info = {};
+    const describe = el => !el ? null : el.tagName.toLowerCase()
+      + (el.getAttribute('role') ? '[role=' + el.getAttribute('role') + ']' : '')
+      + (el.className && typeof el.className === 'string' ? '.' + el.className.split(/\\s+/)[0] : '');
     const dt = new DataTransfer();
     for (const f of files) {
       const bin = atob(f.data);
@@ -256,28 +262,47 @@ final class ServiceWebView: WKWebView {
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       dt.items.add(new File([bytes], f.name, { type: f.type, lastModified: Date.now() }));
     }
-    const editable = el => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA'
-      || (el.tagName === 'INPUT' && /^(text|search)?$/.test(el.type || '')));
+    info.files = dt.files.length;
+    const editable = el => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA');
+    const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const target = document.elementFromPoint(x, y) || document.body;
-    // Chat apps take pasted files in their message field: prefer the field under the
-    // drop point, else the focused one.
+    info.target = describe(target);
+    // The message field: under the drop point, else focused, else the first visible one.
     let field = editable(target) ? target
       : (target.closest && target.closest('[contenteditable="true"], textarea'));
     if (!field && editable(document.activeElement)) field = document.activeElement;
+    if (!field) field = [...document.querySelectorAll('[contenteditable="true"], textarea')].find(visible) || null;
+    info.field = describe(field);
     if (field) {
       field.focus();
       const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
-      if (paste.clipboardData && paste.clipboardData.files.length) {
-        field.dispatchEvent(paste);
-        if (paste.defaultPrevented) return 'paste';
-      }
+      info.pasteFiles = paste.clipboardData ? paste.clipboardData.files.length : -1;
+      field.dispatchEvent(paste);
+      info.pasted = paste.defaultPrevented;
+      if (paste.defaultPrevented) { info.via = 'paste'; return JSON.stringify(info); }
     }
     const init = { bubbles: true, cancelable: true, composed: true,
                    clientX: x, clientY: y, dataTransfer: dt };
     target.dispatchEvent(new DragEvent('dragenter', init));
     target.dispatchEvent(new DragEvent('dragover', init));
     const drop = new DragEvent('drop', init);
+    info.dropFiles = drop.dataTransfer ? drop.dataTransfer.files.length : -1;
     target.dispatchEvent(drop);
-    return drop.defaultPrevented ? 'drop' : 'none';
+    info.dropped = drop.defaultPrevented;
+    if (drop.defaultPrevented) { info.via = 'drop'; return JSON.stringify(info); }
+    // Last resort: the site's own upload button input (e.g. Discord's "+" → Upload a File).
+    const inputs = [...document.querySelectorAll('input[type=file]')].filter(i => !i.disabled);
+    info.inputs = inputs.length;
+    if (inputs.length) {
+      const input = inputs.find(i => i.multiple) || inputs[0];
+      input.files = dt.files;
+      info.inputFiles = input.files.length;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      info.via = 'input';
+    } else {
+      info.via = 'none';
+    }
+    return JSON.stringify(info);
     """
 }
