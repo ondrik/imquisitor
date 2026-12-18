@@ -139,17 +139,20 @@ private struct ServiceButton: View {
                 .overlay(alignment: .leading) {
                     // ⌘1…⌘9 select the first nine services. Drawn in the margin left
                     // of the icon (between it and the selection bar), so the sidebar
-                    // layout does not change; shrinks a little if it does not fit.
+                    // layout does not change.
                     if showShortcuts && index < 9 {
-                        Text("⌘\(index + 1)")
-                            .font(.system(size: 8, weight: .medium).monospacedDigit())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .foregroundStyle(selected ? Color.primary : Color.secondary)
-                            .opacity(selected || hovering ? 1 : 0.7)
-                            .frame(width: 10, alignment: .trailing)
-                            .offset(x: -11.5)
-                            .allowsHitTesting(false)
+                        // ⌘ above the digit: narrow enough for the margin.
+                        VStack(spacing: -1) {
+                            Text("⌘")
+                            Text("\(index + 1)")
+                        }
+                        .font(.system(size: 8, weight: .medium).monospacedDigit())
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .opacity(selected || hovering ? 1 : 0.7)
+                        .fixedSize()
+                        .frame(width: 9)
+                        .offset(x: -10.5)
+                        .allowsHitTesting(false)
                     }
                 }
                 .frame(maxWidth: .infinity)
