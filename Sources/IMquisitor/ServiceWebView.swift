@@ -1,6 +1,10 @@
 import AppKit
+import OSLog
 import UniformTypeIdentifiers
 import WebKit
+
+/// Drag-and-drop diagnostics: log stream --predicate 'subsystem == "io.github.ondrik.imquisitor"'
+let dragLog = Logger(subsystem: "io.github.ondrik.imquisitor", category: "drag")
 
 /// A web view that also accepts drops WebKit itself ignores: file promises (the floating
 /// screenshot thumbnail, pictures dragged out of some apps) and bare image data.
@@ -10,6 +14,8 @@ import WebKit
 final class ServiceWebView: WKWebView {
     /// The current drag is handled here instead of by WebKit.
     private var intercepting = false
+    /// Last operation WebKit returned while dragging (logged only when it changes).
+    private var lastOperation: NSDragOperation?
 
     override init(frame: CGRect, configuration: WKWebViewConfiguration) {
         super.init(frame: frame, configuration: configuration)
@@ -47,11 +53,30 @@ final class ServiceWebView: WKWebView {
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         intercepting = shouldIntercept(sender)
-        return intercepting ? .copy : super.draggingEntered(sender)
+        let types = sender.draggingPasteboard.types?.map(\.rawValue).joined(separator: ", ") ?? "none"
+        let external = sender.draggingSource == nil
+        let intercept = intercepting
+        let registered = registeredDraggedTypes.count
+        dragLog.notice("drag entered: external=\(external, privacy: .public) intercept=\(intercept, privacy: .public) registered=\(registered, privacy: .public) types=[\(types, privacy: .public)]")
+        lastOperation = nil
+        if intercepting { return .copy }
+        let op = super.draggingEntered(sender)
+        logOperation(op, "entered")
+        return op
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        intercepting ? .copy : super.draggingUpdated(sender)
+        if intercepting { return .copy }
+        let op = super.draggingUpdated(sender)
+        logOperation(op, "updated")
+        return op
+    }
+
+    private func logOperation(_ op: NSDragOperation, _ phase: String) {
+        guard op != lastOperation else { return }
+        lastOperation = op
+        let raw = op.rawValue
+        dragLog.notice("drag \(phase, privacy: .public): WebKit operation=\(raw, privacy: .public)")
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
@@ -67,7 +92,11 @@ final class ServiceWebView: WKWebView {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard intercepting else { return super.performDragOperation(sender) }
+        guard intercepting else {
+            let ok = super.performDragOperation(sender)
+            dragLog.notice("drop handled by WebKit: \(ok, privacy: .public)")
+            return ok
+        }
         // The pasteboard is only valid during the drag: read it now, receive files later.
         let pasteboard = sender.draggingPasteboard
         let receivers = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? []
@@ -82,6 +111,8 @@ final class ServiceWebView: WKWebView {
         let point = cssPoint(sender.draggingLocation)
         Task { @MainActor in
             let files = await Self.materialize(receivers: receivers, imageData: imageData)
+            let promised = receivers.count, hadImage = imageData != nil, written = files.count
+            dragLog.notice("drop intercepted: promises=\(promised, privacy: .public) image=\(hadImage, privacy: .public) written=\(written, privacy: .public)")
             await self.deliver(files, at: point)
         }
         return true
@@ -189,6 +220,8 @@ final class ServiceWebView: WKWebView {
             let result = try await callAsyncJavaScript(Self.deliverScript,
                                                        arguments: ["files": files, "x": Double(point.x), "y": Double(point.y)],
                                                        contentWorld: .page)
+            let how = String(describing: result)
+            dragLog.notice("page took the dropped files via: \(how, privacy: .public)")
             if (result as? String) == "none" {
                 NSLog("IMquisitor: the page ignored the dropped files")
                 NSSound.beep()

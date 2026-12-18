@@ -27,6 +27,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/IMquisitor" "$APP/Contents/MacOS/IMquisitor"
 cp Support/Info.plist "$APP/Contents/Info.plist"
+# Stamp the build: CI run number as the build number, plus commit and date (shown in Settings).
+PLIST="$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER:-0}" "$PLIST"
+/usr/libexec/PlistBuddy -c "Add :IMQCommit string $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" "$PLIST"
+/usr/libexec/PlistBuddy -c "Add :IMQBuildDate string $(date -u '+%Y-%m-%d %H:%M UTC')" "$PLIST"
 # App icon: Support/AppIcon.png (1024×1024, transparent margins per Apple's icon grid)
 # is converted into an .icns with all required sizes.
 if [[ -f Support/AppIcon.png ]]; then

@@ -66,6 +66,12 @@ private struct GeneralSettings: View {
                 }
             }
 
+            Section("About") {
+                LabeledContent("Version") {
+                    Text(AppVersion.description).textSelection(.enabled)
+                }
+            }
+
             Section("Data") {
                 LabeledContent("Service list and icons") {
                     Button("Show in Finder") {
