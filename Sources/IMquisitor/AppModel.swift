@@ -26,6 +26,9 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Restarts into a newer version installed over this one (e.g. by Homebrew).
+    let updates = UpdateWatcher()
+
     /// Set by the app delegate; brings the main window to the front.
     var showWindow: (() -> Void)?
 

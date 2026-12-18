@@ -58,6 +58,10 @@ or download `IMquisitor-<version>.zip` from the [releases](../../releases). The 
 signed but not notarized: the Homebrew cask removes the quarantine flag for you; after a manual
 download run `xattr -dr com.apple.quarantine IMquisitor.app` once.
 
+When a newer version is installed over a running IMquisitor (e.g. by `brew upgrade`), it
+restarts into it by itself while it is in the background; while you are using it, a green
+restart button appears at the bottom of the sidebar instead (Settings → General → About).
+
 To publish a release, push a tag such as `v0.2.0`: the Release workflow builds the app with that
 version, attaches the zip to a GitHub release and (if the `TAP_TOKEN` secret is set) updates the
 cask in [ondrik/homebrew-tap](https://github.com/ondrik/homebrew-tap).

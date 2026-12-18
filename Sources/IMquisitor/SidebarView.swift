@@ -31,6 +31,8 @@ struct SidebarView: View {
             Divider().padding(.horizontal, 14)
 
             VStack(spacing: 8) {
+                UpdateButton(updates: model.updates)
+
                 Button {
                     model.doNotDisturb.toggle()
                 } label: {
@@ -65,6 +67,27 @@ struct SidebarView: View {
         .background(Color(nsColor: .underPageBackgroundColor))
         .overlay(alignment: .trailing) {
             Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+        }
+    }
+}
+
+/// Shown when a newer IMquisitor has been installed (e.g. by `brew upgrade`): restarts into it.
+private struct UpdateButton: View {
+    @ObservedObject var updates: UpdateWatcher
+
+    var body: some View {
+        if let version = updates.installedVersion {
+            Button {
+                updates.restart()
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                    .font(.system(size: 17))
+                    .frame(width: 36, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.green)
+            .help("IMquisitor \(version) is installed. Click to restart into it; your logins are kept.")
         }
     }
 }

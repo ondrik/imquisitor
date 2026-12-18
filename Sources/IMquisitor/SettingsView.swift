@@ -75,6 +75,7 @@ private struct GeneralSettings: View {
                 LabeledContent("Version") {
                     Text(AppVersion.description).textSelection(.enabled)
                 }
+                UpdateSettings(updates: model.updates)
             }
 
             Section("Data") {
@@ -168,5 +169,20 @@ private struct ServicesSettings: View {
             }
         }
         .padding(16)
+    }
+}
+
+/// What happens when a newer version is installed over the running one (e.g. by Homebrew).
+private struct UpdateSettings: View {
+    @ObservedObject var updates: UpdateWatcher
+
+    var body: some View {
+        Toggle("After an update, restart automatically while IMquisitor is in the background",
+               isOn: $updates.autoRestart)
+        if let version = updates.installedVersion {
+            LabeledContent("IMquisitor \(version) is installed") {
+                Button("Restart Now") { updates.restart() }
+            }
+        }
     }
 }

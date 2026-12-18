@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         model.showWindow = { [weak self] in self?.showWindow() }
         model.startSessions()
+        model.updates.start()
 
         model.$services
             .receive(on: RunLoop.main)
