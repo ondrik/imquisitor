@@ -14,9 +14,9 @@ Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
   disabled service is not loaded and sends no notifications, but stays signed in.
 - **Drag and drop files** into a chat to send them.
   Hold a dragged file over a service's icon in the sidebar to switch to it first.
-  Files dragged in from other apps (Finder, the floating screenshot thumbnail, pictures from some
-  apps) are taken by IMquisitor and handed to the page as a paste into the message field, or as a
-  drop (sites like Discord refuse native drops in an embedded web view).
+  Pictures dragged in without a ready file (e.g. from some apps) are saved to a temporary file by
+  IMquisitor and handed to the page as a paste into the message field, a drop, or via the site's
+  upload button.
 - **Sleep when unused**: per service (editor → "Sleep when unused for"), unload it after it has
   not been shown for 5 minutes to 8 hours. A sleeping service shows a moon on its icon, sends no
   notifications and is loaded again as soon as you select it (or right-click → Wake Up). The

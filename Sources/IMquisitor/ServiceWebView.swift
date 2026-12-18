@@ -6,21 +6,26 @@ import WebKit
 /// Drag-and-drop diagnostics: log stream --predicate 'subsystem == "io.github.ondrik.imquisitor"'
 let dragLog = Logger(subsystem: "io.github.ondrik.imquisitor", category: "drag")
 
-/// A web view that takes file drops from other apps itself instead of leaving them to WebKit.
-/// In an embedded WKWebView (unlike Safari) sites such as Discord refuse native file drops:
-/// WebKit reports "no operation" during the drag and the drop is lost. So files from Finder,
-/// file promises (the floating screenshot thumbnail) and bare image data are read here and
-/// handed to the page as a paste into the message field, or as a synthetic drop.
-/// Drags within the page and drags without files (text, links) still go to WebKit.
+/// The web view of a service, with two drag-and-drop fixes:
+/// - All services' web views are stacked and only the selected one is visible. AppKit still
+///   offers drags to hidden views, so a hidden service used to receive (and refuse) drops meant
+///   for the visible one. A hidden ServiceWebView therefore unregisters its drag types.
+/// - Drags from other apps that carry no file URL (only a file promise or image data) are
+///   written to a temporary file here and handed to the page as a paste into the message
+///   field, a synthetic drop, or via the site's own file input. Everything else (Finder files,
+///   text, links, drags within the page) is handled by WebKit as in Safari.
 final class ServiceWebView: WKWebView {
     /// The current drag is handled here instead of by WebKit.
     private var intercepting = false
     /// Last operation WebKit returned while dragging (logged only when it changes).
     private var lastOperation: NSDragOperation?
 
+    /// WebKit's drag types plus ours, kept so they can be registered again after hiding.
+    private var dragTypes: [NSPasteboard.PasteboardType] = []
+
     override init(frame: CGRect, configuration: WKWebViewConfiguration) {
         super.init(frame: frame, configuration: configuration)
-        registerExtraDragTypes()
+        updateDragRegistration()
     }
 
     @available(*, unavailable)
@@ -28,24 +33,37 @@ final class ServiceWebView: WKWebView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        registerExtraDragTypes()
+        updateDragRegistration()
+    }
+
+    override var isHidden: Bool {
+        didSet { if isHidden != oldValue { updateDragRegistration() } }
     }
 
     private static let imageTypes: [NSPasteboard.PasteboardType] = [.png, .tiff]
 
-    private func registerExtraDragTypes() {
+    /// Visible: accept WebKit's drag types and ours. Hidden: accept none.
+    private func updateDragRegistration() {
         let promises = NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
-        let wanted = promises + Self.imageTypes + [.fileURL]
-        let missing = wanted.filter { !registeredDraggedTypes.contains($0) }
-        if !missing.isEmpty { registerForDraggedTypes(registeredDraggedTypes + missing) }
+        for type in registeredDraggedTypes + promises + Self.imageTypes + [.fileURL]
+        where !dragTypes.contains(type) {
+            dragTypes.append(type)
+        }
+        if isHidden {
+            if !registeredDraggedTypes.isEmpty { unregisterDraggedTypes() }
+        } else if dragTypes.contains(where: { !registeredDraggedTypes.contains($0) }) {
+            registerForDraggedTypes(dragTypes)
+        }
     }
 
     private func shouldIntercept(_ info: NSDraggingInfo) -> Bool {
         // Drags that start in this app (e.g. inside the page) stay with WebKit.
         guard info.draggingSource == nil else { return false }
         let pasteboard = info.draggingPasteboard
-        return pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-            || pasteboard.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil)
+        // Real files (Finder, a saved screenshot) work natively, as in Safari.
+        if pasteboard.canReadObject(forClasses: [NSURL.self],
+                                    options: [.urlReadingFileURLsOnly: true]) { return false }
+        return pasteboard.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil)
             || pasteboard.availableType(from: Self.imageTypes) != nil
     }
 
@@ -57,7 +75,9 @@ final class ServiceWebView: WKWebView {
         let external = sender.draggingSource == nil
         let intercept = intercepting
         let registered = registeredDraggedTypes.count
-        dragLog.notice("drag entered: external=\(external, privacy: .public) intercept=\(intercept, privacy: .public) registered=\(registered, privacy: .public) types=[\(types, privacy: .public)]")
+        let host = url?.host ?? "?"
+        let hidden = isHiddenOrHasHiddenAncestor
+        dragLog.notice("drag entered: page=\(host, privacy: .public) hidden=\(hidden, privacy: .public) external=\(external, privacy: .public) intercept=\(intercept, privacy: .public) registered=\(registered, privacy: .public) types=[\(types, privacy: .public)]")
         lastOperation = nil
         if intercepting { return .copy }
         let op = super.draggingEntered(sender)
@@ -251,7 +271,7 @@ final class ServiceWebView: WKWebView {
     /// Tries, in order: a paste into the message field, a drop at the drop point, and the
     /// page's own file-upload input. Returns a JSON report of each step for the log.
     private static let deliverScript = """
-    const info = {};
+    const info = { host: location.host };
     const describe = el => !el ? null : el.tagName.toLowerCase()
       + (el.getAttribute('role') ? '[role=' + el.getAttribute('role') + ']' : '')
       + (el.className && typeof el.className === 'string' ? '.' + el.className.split(/\\s+/)[0] : '');
