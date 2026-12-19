@@ -18,6 +18,7 @@ struct ServiceEditor: View {
     @State private var sleepAfter: Int
     /// 0 = never.
     @State private var checkWhileAsleep: Int
+    @State private var helperCommand: String
     /// Adding starts with the service catalog; the form follows.
     @State private var choosingKind: Bool
     /// User-chosen icon (nil = use the website's icon).
@@ -43,6 +44,7 @@ struct ServiceEditor: View {
         _enabled = State(initialValue: existing?.enabled ?? true)
         _sleepAfter = State(initialValue: existing?.sleepAfterMinutes ?? 0)
         _checkWhileAsleep = State(initialValue: existing?.checkWhileAsleepMinutes ?? 0)
+        _helperCommand = State(initialValue: existing?.helperCommand ?? "")
         _choosingKind = State(initialValue: existing == nil)
         _customImage = State(initialValue: existing.flatMap { $0.customIcon ? Storage.loadCustomIcon($0.id) : nil })
         savedUsername = existing.flatMap { Keychain.username(for: $0.id) }
@@ -167,6 +169,13 @@ struct ServiceEditor: View {
                             .help("Loads the service in the background for about a minute to update its "
                                   + "unread badge, then lets it sleep again.")
                         }
+                        if kind == .custom {
+                            TextField("Run with IMquisitor", text: $helperCommand,
+                                      prompt: Text("Optional command, e.g. a local server"))
+                                .help("IMquisitor starts this command (in /bin/sh, with Homebrew on the PATH) "
+                                      + "before loading the service, restarts it when it exits and stops it "
+                                      + "when you quit or disable the service.")
+                        }
                         TextField("Custom user agent", text: $userAgent, prompt: Text("Empty = Safari (default)"))
                         LabeledContent("Icon") {
                             HStack(spacing: 10) {
@@ -272,6 +281,11 @@ struct ServiceEditor: View {
         return "\(minutes) minutes"
     }
 
+    private var savedHelperCommand: String? {
+        let command = helperCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+        return kind == .custom && !command.isEmpty ? command : nil
+    }
+
     private func save() {
         guard let url = parsedURL else { return }
         let agent = userAgent.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -286,6 +300,7 @@ struct ServiceEditor: View {
             config.enabled = enabled
             config.sleepAfterMinutes = sleepAfter > 0 ? sleepAfter : nil
             config.checkWhileAsleepMinutes = sleepAfter > 0 && checkWhileAsleep > 0 ? checkWhileAsleep : nil
+            config.helperCommand = savedHelperCommand
             model.update(config)
         } else {
             model.add(ServiceConfig(id: id, kind: kind, name: trimmedName, url: url,
@@ -294,7 +309,8 @@ struct ServiceEditor: View {
                                     autofill: autofill, enabled: enabled,
                                     sleepAfterMinutes: sleepAfter > 0 ? sleepAfter : nil,
                                     checkWhileAsleepMinutes: sleepAfter > 0 && checkWhileAsleep > 0
-                                        ? checkWhileAsleep : nil))
+                                        ? checkWhileAsleep : nil,
+                                    helperCommand: savedHelperCommand))
         }
         if iconChanged { model.setCustomIcon(customImage, for: id) }
         close()

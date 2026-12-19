@@ -35,6 +35,8 @@ final class ServiceSession: NSObject {
     private var notificationFrames: [String: WKFrameInfo] = [:]
     private var notificationOrder: [String] = []
     private var iconFetched = false
+    /// Reloads after the local helper could not be reached (see didFailProvisionalNavigation).
+    private var helperRetries = 0
 
     init(config: ServiceConfig, model: AppModel) {
         self.config = config
@@ -74,7 +76,8 @@ final class ServiceSession: NSObject {
         webView.autoresizingMask = [.width, .height]
 
         apply(config, reloadIfURLChanged: false)
-        webView.load(URLRequest(url: config.url))
+        // A service served by a local helper waits until the helper answers.
+        model.helpers.whenReady(config) { [weak self] in self?.goHome() }
     }
 
     func apply(_ new: ServiceConfig, reloadIfURLChanged: Bool) {
@@ -300,6 +303,19 @@ extension ServiceSession: WKScriptMessageHandler {
 // MARK: - WKNavigationDelegate
 
 extension ServiceSession: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        // The local helper may be (re)starting, e.g. after an upgrade: try again for a minute.
+        let code = (error as NSError).code
+        guard model?.helpers.isHelperService(config.id) == true,
+              code == NSURLErrorCannotConnectToHost || code == NSURLErrorNetworkConnectionLost,
+              helperRetries < 20 else { return }
+        helperRetries += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            MainActor.assumeIsolated { self?.goHome() }
+        }
+    }
+
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -356,6 +372,7 @@ extension ServiceSession: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        helperRetries = 0
         fetchIconIfNeeded()
     }
 

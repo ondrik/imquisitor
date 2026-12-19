@@ -57,6 +57,7 @@ enum Diagnostics {
             if !service.notifications { flags.append("notifications off") }
             if let minutes = service.sleepAfterMinutes { flags.append("sleeps after \(minutes) min") }
             if let minutes = service.checkWhileAsleepMinutes { flags.append("checks every \(minutes) min while asleep") }
+            if service.helperCommand != nil { flags.append("runs a local helper") }
             if service.customUserAgent != nil { flags.append("custom user agent") }
             if let zoom = service.zoom { flags.append("zoom \(Int(zoom * 100))%") }
             if let unread = model.unread[service.id], unread.direct > 0 || unread.indirect {

@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
     let updates = UpdateWatcher()
     /// Find in page (⌘F) for the selected service.
     let find = FindController()
+    /// Local programs some services run with ("Run with IMquisitor").
+    let helpers = LocalHelpers()
 
     /// Set by the app delegate; brings the main window to the front.
     var showWindow: (() -> Void)?
@@ -71,6 +73,7 @@ final class AppModel: ObservableObject {
 
     /// Starts all services so that they deliver notifications and badges right away.
     func startSessions() {
+        helpers.sync(services)
         for service in services { _ = session(for: service.id) }
         sleepTimer?.invalidate()
         let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
@@ -318,6 +321,7 @@ final class AppModel: ObservableObject {
 
     private func save() {
         Storage.saveServices(services)
+        helpers.sync(services)
     }
 
     // MARK: Web view actions

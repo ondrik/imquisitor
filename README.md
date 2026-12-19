@@ -31,6 +31,11 @@ Website: <https://ondrik.github.io/imquisitor/>
   Optionally a sleeping service is checked every 5 minutes up to once a day ("While asleep, check for
   new messages"): it is loaded in the background for about a minute to refresh its unread badge
   (its page may also notify), then sleeps again.
+- **Run with IMquisitor** (Custom services): a command IMquisitor starts before loading the
+  service, for pages served by a local program on `127.0.0.1`. It runs while IMquisitor runs and
+  the service is enabled, is restarted when it exits (e.g. to switch to an upgraded version), and
+  is stopped when you quit. If something already serves the service's port, no second copy is
+  started. Its output goes to `~/Library/Application Support/IMquisitor/helpers/<id>.log`.
 - **Add/edit opens in the main area**, like a Rambox tab, instead of a separate window. Adding starts
   with a searchable catalog of services (type to filter, Return picks the first match).
 - **Do Not Disturb** toggle (`⇧⌘D` or the bell in the sidebar), and per-service notification switches.

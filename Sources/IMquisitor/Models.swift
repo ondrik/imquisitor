@@ -22,11 +22,15 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
     /// While asleep, load the service in the background every this many minutes for about a
     /// minute to refresh its unread badge, then let it sleep again (nil = never).
     var checkWhileAsleepMinutes: Int?
+    /// A command IMquisitor runs while the service is enabled, e.g. a local program that
+    /// serves the service's page (nil = none). See LocalHelpers.
+    var helperCommand: String?
 
     init(id: UUID = UUID(), kind: ServiceKind, name: String, url: URL,
          notifications: Bool = true, customUserAgent: String? = nil, zoom: Double? = nil,
          autofill: Bool = true, customIcon: Bool = false,
-         enabled: Bool = true, sleepAfterMinutes: Int? = nil, checkWhileAsleepMinutes: Int? = nil) {
+         enabled: Bool = true, sleepAfterMinutes: Int? = nil, checkWhileAsleepMinutes: Int? = nil,
+         helperCommand: String? = nil) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -39,11 +43,12 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         self.enabled = enabled
         self.sleepAfterMinutes = sleepAfterMinutes
         self.checkWhileAsleepMinutes = checkWhileAsleepMinutes
+        self.helperCommand = helperCommand
     }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, name, url, notifications, customUserAgent, zoom, autofill, customIcon, enabled, sleepAfterMinutes,
-             checkWhileAsleepMinutes
+             checkWhileAsleepMinutes, helperCommand
     }
 
     // Tolerant decoding so that older/newer config files keep loading.
@@ -61,6 +66,7 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         sleepAfterMinutes = try? c.decodeIfPresent(Int.self, forKey: .sleepAfterMinutes)
         checkWhileAsleepMinutes = try? c.decodeIfPresent(Int.self, forKey: .checkWhileAsleepMinutes)
+        helperCommand = try? c.decodeIfPresent(String.self, forKey: .helperCommand)
     }
 
     var internalHosts: [String] {
