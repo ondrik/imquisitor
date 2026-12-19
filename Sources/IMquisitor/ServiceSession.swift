@@ -130,6 +130,28 @@ final class ServiceSession: NSObject {
         return config.kind.authHosts.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
+    /// Sign-in pages of common account providers ("Sign in with Google/Apple/…"). Any
+    /// service may use them, so they stay in the app (in a popup or in place) instead of
+    /// going to the default browser, where the sign-in could not reach the service.
+    static let identityProviders: [(host: String, pathPrefix: String)] = [
+        ("accounts.google.com", "/"),
+        ("appleid.apple.com", "/"),
+        ("login.microsoftonline.com", "/"),
+        ("login.live.com", "/"),
+        ("login.microsoft.com", "/"),
+        ("github.com", "/login"),
+        ("www.facebook.com", "/dialog/oauth"),
+        ("www.facebook.com", "/login"),
+        ("m.facebook.com", "/dialog/oauth"),
+    ]
+
+    func isSignInURL(_ url: URL) -> Bool {
+        if isAuthURL(url) { return true }
+        guard let host = url.host?.lowercased() else { return false }
+        let path = url.path.isEmpty ? "/" : url.path
+        return Self.identityProviders.contains { host == $0.host && path.hasPrefix($0.pathPrefix) }
+    }
+
     /// Decides what to do with a request for a new window (target=_blank or window.open).
     func createWebView(configuration: WKWebViewConfiguration,
                        navigationAction: WKNavigationAction,
@@ -146,7 +168,8 @@ final class ServiceSession: NSObject {
             }
             // Clicked links and foreign sites go to the default browser; script-opened
             // windows on the service's own hosts (typically sign-in popups) stay in the app.
-            if userClick || !isInternal(url) {
+            let signIn = isSignInURL(url)
+            if !signIn && (userClick || !isInternal(url)) {
                 NSWorkspace.shared.open(url)
                 return nil
             }
@@ -330,7 +353,7 @@ extension ServiceSession: WKNavigationDelegate {
         let userClick = navigationAction.navigationType == .linkActivated
         switch url.scheme?.lowercased() ?? "" {
         case "http", "https":
-            if userClick, navigationAction.targetFrame?.isMainFrame == true, !isInternal(url) {
+            if userClick, navigationAction.targetFrame?.isMainFrame == true, !isInternal(url), !isSignInURL(url) {
                 NSWorkspace.shared.open(url)
                 decisionHandler(.cancel)
             } else {

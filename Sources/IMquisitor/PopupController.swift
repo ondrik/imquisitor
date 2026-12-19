@@ -82,7 +82,7 @@ extension PopupController: WKNavigationDelegate {
             decisionHandler(.allow)
         case "http", "https":
             if window == nil {
-                if session.isInternal(url) {
+                if session.isInternal(url) || session.isSignInURL(url) {
                     show()
                     decisionHandler(.allow)
                 } else {
@@ -90,7 +90,8 @@ extension PopupController: WKNavigationDelegate {
                     decisionHandler(.cancel)
                     close()
                 }
-            } else if userClick, navigationAction.targetFrame?.isMainFrame == true, !session.isInternal(url) {
+            } else if userClick, navigationAction.targetFrame?.isMainFrame == true, !session.isInternal(url),
+                      !session.isSignInURL(url) {
                 NSWorkspace.shared.open(url)
                 decisionHandler(.cancel)
             } else {
