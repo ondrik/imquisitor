@@ -55,7 +55,7 @@ private struct GeneralSettings: View {
             }
 
             Section("Sidebar") {
-                Toggle("Show ⌘1…⌘9 under the service icons", isOn: $showShortcuts)
+                Toggle("Show ⌘1…⌘9 next to the service icons", isOn: $showShortcuts)
             }
 
             Section("Notifications") {

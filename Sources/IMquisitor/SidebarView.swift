@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 struct SidebarView: View {
     static let width: CGFloat = 68
-    /// UserDefaults key: show ⌘1…⌘9 under the service icons.
+    /// UserDefaults key: show ⌘1…⌘9 next to the service icons.
     static let showShortcutsKey = "showShortcutHints"
 
     @ObservedObject var model: AppModel
