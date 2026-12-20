@@ -11,6 +11,8 @@ final class PopupController: NSObject {
     private let features: WKWindowFeatures
     private var window: NSWindow?
     private var finished = false
+    /// The popup only carried a download; it closes when the download ends.
+    private var onlyDownloading = false
 
     init(configuration: WKWebViewConfiguration, features: WKWindowFeatures, session: ServiceSession) {
         webView = ServiceWebView(frame: .zero, configuration: configuration)
@@ -106,6 +108,55 @@ extension PopupController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if let title = webView.title, !title.isEmpty { window?.title = title }
+    }
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(ServiceSession.policy(for: navigationResponse))
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        startedDownload(download)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        startedDownload(download)
+    }
+
+    /// The session saves it to ~/Downloads, as for the main page. A popup that was opened
+    /// only for the download (no page shown) is hidden, and closed once the download ends
+    /// (closing it earlier could cancel the download).
+    private func startedDownload(_ download: WKDownload) {
+        download.delegate = self
+        if webView.backForwardList.currentItem == nil {
+            onlyDownloading = true
+            window?.orderOut(nil)
+        }
+    }
+}
+
+extension PopupController: WKDownloadDelegate {
+    func download(_ download: WKDownload,
+                  decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        guard let session else {
+            completionHandler(nil)
+            return
+        }
+        session.download(download, decideDestinationUsing: response, suggestedFilename: suggestedFilename,
+                         completionHandler: completionHandler)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        session?.downloadDidFinish(download)
+        if onlyDownloading { close() }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        session?.download(download, didFailWithError: error, resumeData: resumeData)
+        if onlyDownloading { close() }
     }
 }
 
