@@ -75,6 +75,9 @@ final class AppModel: ObservableObject {
         static let showMenuBarIcon = "showMenuBarIcon"
     }
 
+    /// Some service is in a call (microphone or camera in use).
+    var hasActiveCall: Bool { sessions.values.contains { $0.isInCall } }
+
     init() {
         let loaded = Storage.loadServices()
         services = loaded
@@ -90,6 +93,7 @@ final class AppModel: ObservableObject {
             if let icon { icons[service.id] = icon }
         }
         find.model = self
+        updates.isBusy = { [weak self] in self?.hasActiveCall ?? false }
         // While the Mac sleeps, pages cannot answer: start the hang checks afresh.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
                                                           object: nil, queue: .main) { [weak self] _ in
@@ -144,6 +148,12 @@ final class AppModel: ObservableObject {
         let now = Date()
         // Background checks of sleeping services: start due ones, end finished ones.
         for (id, started) in peeking where now.timeIntervalSince(started) >= Self.peekDuration {
+            // A call answered during the check keeps the service awake.
+            if sessions[id]?.isInCall == true {
+                peeking[id] = nil
+                lastActive[id] = now
+                continue
+            }
             peeking[id] = nil
             sleep(id)
         }
@@ -159,6 +169,11 @@ final class AppModel: ObservableObject {
             guard let minutes = config.sleepAfterMinutes, minutes > 0,
                   config.id != selectedID, sessions[config.id] != nil,
                   peeking[config.id] == nil else { continue }
+            // A service in a call (e.g. talking while another service is shown) never sleeps.
+            if sessions[config.id]?.isInCall == true {
+                lastActive[config.id] = now
+                continue
+            }
             let since = lastActive[config.id] ?? now
             if now.timeIntervalSince(since) >= TimeInterval(minutes * 60) {
                 sleep(config.id)

@@ -128,11 +128,16 @@ final class UpdateWatcher: ObservableObject {
         restartIfIdle()
     }
 
+    /// Whether a restart now would interrupt something (a call). Set by AppModel.
+    var isBusy: @MainActor () -> Bool = { false }
+
+    /// Restarts into an installed update while IMquisitor is in the background, but not during
+    /// a call; the 30 s check tries again until the call has ended.
     private func restartIfIdle() {
-        guard autoRestart, installedVersion != nil, !NSApp.isActive else { return }
+        guard autoRestart, installedVersion != nil, !NSApp.isActive, !isBusy() else { return }
         // Give an installer a moment to finish writing the bundle.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-            guard let self, self.installedVersion != nil, !NSApp.isActive else { return }
+            guard let self, self.installedVersion != nil, !NSApp.isActive, !self.isBusy() else { return }
             self.restart()
         }
     }
