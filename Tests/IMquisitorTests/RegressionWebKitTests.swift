@@ -274,8 +274,8 @@ final class WebKitRegressionTests: XCTestCase {
         }
         _ = spin(timeout: 10, until: { h.model.unread[h.id] == Unread(direct: 42) })
         let unread = h.model.unread[h.id]
-        // Fixed with #7 (only the main frame of the service's own web view counts). The notification
-        // half of #8 is still open.
+        // #7/#8: only the main frame of the service's own web view sets the count. (Notifications
+        // from third-party iframes are covered by ModelTests.testNotificationFrames.)
         XCTAssertNotEqual(unread, Unread(direct: 42), "a cross-origin iframe set the service's unread count")
     }
 

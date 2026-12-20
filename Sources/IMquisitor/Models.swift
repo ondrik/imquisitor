@@ -88,6 +88,12 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         return internalHosts.contains { h == $0 || h.hasSuffix("." + $0) }
     }
 
+    /// Whether a frame may post notifications as this service: the main frame, or an iframe
+    /// on one of the service's own hosts. Third-party embeds (ads, widgets) may not.
+    func acceptsNotification(fromMainFrame isMainFrame: Bool, host: String) -> Bool {
+        isMainFrame || (!host.isEmpty && isInternalHost(host))
+    }
+
     func isInternal(_ url: URL) -> Bool {
         guard let host = url.host, !host.isEmpty else { return true }
         return isInternalHost(host)
