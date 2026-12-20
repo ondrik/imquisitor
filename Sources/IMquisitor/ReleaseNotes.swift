@@ -119,15 +119,41 @@ enum ReleaseNotesMarkdown {
         return out
     }
 
-    // A link not already inside markdown link syntax "(…)" or "<…>".
-    private static let bareLink = try! NSRegularExpression(pattern: #"(?<![(<\[])(https?://[^\s)>\]]+)"#)
+    // Code spans, markdown links and <autolinks> are copied as they are; only a bare URL
+    // (the last alternative) is turned into a link.
+    private static let inlineToken = try! NSRegularExpression(
+        pattern: #"(`+)[\s\S]*?\1|\[[^\]]*\]\([^)]*\)|<[^>\s]+>|https?://[^\s<>()\[\]`]+"#)
 
     /// Inline markdown, with bare links made clickable.
     static func inline(_ text: String) -> AttributedString {
-        let linked = bareLink.stringByReplacingMatches(
-            in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "[$1]($1)")
+        let linked = autolink(text)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
+    }
+
+    /// Wraps bare URLs in markdown link syntax, leaving code spans and existing links alone.
+    /// Punctuation that ends a sentence (".", ",", …) stays outside the link.
+    static func autolink(_ text: String) -> String {
+        let source = text as NSString
+        var out = ""
+        var position = 0
+        for match in inlineToken.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            out += source.substring(with: NSRange(location: position, length: match.range.location - position))
+            let token = source.substring(with: match.range)
+            position = match.range.location + match.range.length
+            guard token.hasPrefix("http") else {
+                out += token
+                continue
+            }
+            var url = Substring(token)
+            var trailing = ""
+            while let last = url.last, ".,;:!?'\"".contains(last) {
+                trailing = String(last) + trailing
+                url = url.dropLast()
+            }
+            out += "[\(url)](\(url))" + trailing
+        }
+        return out + source.substring(from: position)
     }
 }
 
