@@ -158,7 +158,7 @@ enum ReleaseNotesMarkdown {
 }
 
 struct ReleaseNotesSettings: View {
-    @StateObject private var loader = ReleaseNotesLoader()
+    @ObservedObject var loader: ReleaseNotesLoader
 
     var body: some View {
         Group {

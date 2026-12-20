@@ -4,6 +4,12 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var model: AppModel
+    /// The selected tab. Without an explicit selection, the first click on What's New
+    /// switched back to General: the tab's content changed while switching (the release
+    /// notes started loading), and the macOS tab view reset itself to the first tab.
+    @State private var tab = SettingsTab.general
+    /// Owned here, not by the tab, so opening the tab doesn't create and start it mid-switch.
+    @StateObject private var releaseNotes = ReleaseNotesLoader()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,13 +29,16 @@ struct SettingsView: View {
 
             Divider()
 
-            TabView {
+            TabView(selection: $tab) {
                 GeneralSettings(model: model)
                     .tabItem { Label("General", systemImage: "gearshape") }
+                    .tag(SettingsTab.general)
                 ServicesSettings(model: model)
                     .tabItem { Label("Services", systemImage: "square.stack") }
-                ReleaseNotesSettings()
+                    .tag(SettingsTab.services)
+                ReleaseNotesSettings(loader: releaseNotes)
                     .tabItem { Label("What's New", systemImage: "sparkles") }
+                    .tag(SettingsTab.whatsNew)
             }
             .frame(maxWidth: 720)
             .padding(.horizontal, 24)
@@ -37,7 +46,13 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        // Fetched when Settings opens, so switching to What's New finds it ready.
+        .task { await releaseNotes.load() }
     }
+}
+
+enum SettingsTab: Hashable {
+    case general, services, whatsNew
 }
 
 private struct GeneralSettings: View {
