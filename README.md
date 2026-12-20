@@ -60,7 +60,7 @@ Website: <https://ondrik.github.io/imquisitor/>
 - **Runs in the background**: closing the window only hides it, and services keep receiving
   messages. `⌘W` doesn't close the main window (it closes Settings and sign-in popups).
 - **What's New**: Settings → What's New shows the release notes of recent versions (loaded from
-  GitHub when you open it).
+  GitHub when you open Settings).
 - Clicked links that leave the service open in your default browser. Sign-in popups stay in the app.
 - Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`, or ⌘ + scroll wheel) are supported.
 - Per-service custom user agent. The default makes WebKit identify as Safari.
@@ -124,7 +124,8 @@ IMquisitor sits between you and your chats, so here is what it does and doesn't 
   connects to:
   - the sites of your services and a few image hosts (`github.com`, Google's and Microsoft's CDNs)
     to download sidebar icons;
-  - `api.github.com`, to check for new releases. You can turn this off in Settings → General → About.
+  - `api.github.com`, to check for new releases (you can turn this off in Settings → General →
+    About) and to load the release notes when you open Settings.
 - **Your data stays on your Mac.** The service list and icons are in
   `~/Library/Application Support/IMquisitor/`, and each service's cookies and site data are in
   its own WebKit data store. **Copy Diagnostics** only puts a report on your clipboard; nothing is
