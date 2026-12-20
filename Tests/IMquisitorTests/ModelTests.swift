@@ -160,4 +160,38 @@ final class CatalogTests: XCTestCase {
         XCTAssertFalse(gmail.acceptsNotification(fromMainFrame: false, host: "ads.example.net"))
         XCTAssertFalse(gmail.acceptsNotification(fromMainFrame: false, host: ""))
     }
+
+    // Issue #12: saving the editor keeps changes made elsewhere while it was open.
+    func testEditsKeepChangesMadeWhileTheEditorWasOpen() {
+        var current = ServiceConfig(kind: .zulip, name: "Old", url: URL(string: "https://a.example")!,
+                                    zoom: 1.0, customIcon: false, enabled: true)
+        // Changed from the sidebar while the editor was open:
+        current.customIcon = true
+        current.zoom = 1.5
+        current.enabled = false
+        let edits = ServiceEdits(name: "New", url: URL(string: "https://b.example")!, notifications: false,
+                                 customUserAgent: "UA", autofill: false, enabled: nil,
+                                 sleepAfterMinutes: 30, checkWhileAsleepMinutes: 60,
+                                 helperCommand: "server", unreadSelector: ".badge")
+        let saved = edits.applied(to: current)
+        XCTAssertEqual(saved.name, "New")
+        XCTAssertEqual(saved.url.absoluteString, "https://b.example")
+        XCTAssertFalse(saved.notifications)
+        XCTAssertEqual(saved.customUserAgent, "UA")
+        XCTAssertFalse(saved.autofill)
+        XCTAssertEqual(saved.sleepAfterMinutes, 30)
+        XCTAssertEqual(saved.checkWhileAsleepMinutes, 60)
+        XCTAssertEqual(saved.helperCommand, "server")
+        XCTAssertEqual(saved.unreadSelector, ".badge")
+        // Kept:
+        XCTAssertTrue(saved.customIcon)
+        XCTAssertEqual(saved.zoom, 1.5)
+        XCTAssertFalse(saved.enabled)
+        XCTAssertEqual(saved.id, current.id)
+        XCTAssertEqual(saved.kind, .zulip)
+
+        var toggled = edits
+        toggled.enabled = true
+        XCTAssertTrue(toggled.applied(to: current).enabled)
+    }
 }
