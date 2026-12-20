@@ -19,6 +19,9 @@ final class LocalHelpers {
     /// Services whose helper we deliberately stopped (its exit must not restart it).
     private var stopping: Set<UUID> = []
     private var commands: [UUID: (command: String, url: URL)] = [:]
+    /// Quick exits in a row, and when the next start may be tried (backoff).
+    private var failures: [UUID: Int] = [:]
+    private var notBefore: [UUID: Date] = [:]
     private var timer: Timer?
     private let log = Logger(subsystem: "io.github.ondrik.imquisitor", category: "helper")
 
@@ -30,6 +33,11 @@ final class LocalHelpers {
                !command.isEmpty {
                 wanted[service.id] = (command, service.url)
             }
+        }
+        for (id, entry) in wanted where commands[id]?.command != entry.command {
+            // A new or changed command gets a fresh start.
+            failures[id] = nil
+            notBefore[id] = nil
         }
         commands = wanted
         for (id, run) in running where wanted[id]?.command != run.command {
@@ -100,7 +108,7 @@ final class LocalHelpers {
     private func launch(_ id: UUID, command: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "exec " + command]
+        process.arguments = Self.shellArguments(for: command)
         var env = ProcessInfo.processInfo.environment
         // Apps started from Finder get a minimal PATH; add Homebrew's.
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
@@ -129,7 +137,34 @@ final class LocalHelpers {
     private func stop(_ id: UUID) {
         guard let run = running.removeValue(forKey: id) else { return }
         stopping.insert(id)
-        run.process.terminate()
+        Self.terminate(run.process)
+    }
+
+    /// The arguments for /bin/sh. A simple command ("program args", possibly preceded by
+    /// VAR=value) is exec'd, so the helper process is the program itself and stopping it
+    /// reaches the program. Anything with shell syntax ("cd dir && ./server", pipes,
+    /// redirections, ";") runs as a script; `terminate` then stops the script's children too.
+    nonisolated static func shellArguments(for command: String) -> [String] {
+        if command.rangeOfCharacter(from: CharacterSet(charactersIn: ";&|<>()`\n")) != nil {
+            return ["-c", command]
+        }
+        // `exec VAR=1 program` would look for a program named "VAR=1"; env takes assignments.
+        if command.range(of: #"^[A-Za-z_][A-Za-z0-9_]*="#, options: .regularExpression) != nil {
+            return ["-c", "exec /usr/bin/env " + command]
+        }
+        return ["-c", "exec " + command]
+    }
+
+    /// Stops a helper and the programs its shell started.
+    private static func terminate(_ process: Process) {
+        guard process.isRunning else { return }
+        let pkill = Process()
+        pkill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        pkill.arguments = ["-TERM", "-P", String(process.processIdentifier)]
+        pkill.standardOutput = FileHandle.nullDevice
+        pkill.standardError = FileHandle.nullDevice
+        if (try? pkill.run()) != nil { pkill.waitUntilExit() }
+        process.terminate()
     }
 
     private func exited(_ id: UUID, process: Process, status: Int32) {
@@ -137,17 +172,30 @@ final class LocalHelpers {
         guard let run = running[id], run.process === process else { return }
         running[id] = nil
         log.info("Helper for \(id.uuidString, privacy: .public) exited with status \(status)")
-        // Exits after a while (e.g. to restart into an upgraded version) restart at once;
-        // quick crashes wait for the next timer tick so they don't spin.
+        // Exits after a while (e.g. to restart into an upgraded version) restart at once.
+        // Quick exits back off: 15 s, 30 s, 1 min, … up to 10 minutes between attempts.
         if Date().timeIntervalSince(run.started) > 10 {
+            failures[id] = nil
+            notBefore[id] = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 MainActor.assumeIsolated { self.start(id) }
             }
+        } else {
+            let count = (failures[id] ?? 0) + 1
+            failures[id] = count
+            let delay = Self.backoff(afterFailures: count)
+            notBefore[id] = Date().addingTimeInterval(delay)
+            log.error("Helper for \(id.uuidString, privacy: .public) exited quickly (\(count)x); next try in \(Int(delay)) s. See its log in helpers/.")
         }
     }
 
+    nonisolated static func backoff(afterFailures count: Int) -> TimeInterval {
+        min(15 * pow(2, Double(max(count, 1) - 1)), 600)
+    }
+
     private func restartExited() {
-        for id in commands.keys where running[id] == nil { start(id) }
+        let now = Date()
+        for id in commands.keys where running[id] == nil && (notBefore[id] ?? .distantPast) <= now { start(id) }
     }
 
     // MARK: Helpers
