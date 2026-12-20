@@ -329,6 +329,10 @@ extension ServiceSession: WKScriptMessageHandler {
         }
         switch type {
         case "unread":
+            // Only the service's own page counts. Popups (sign-in, "open in new window") share
+            // this content controller and would replace the count with their own (usually 0);
+            // iframes could post anything.
+            guard message.webView === webView, message.frameInfo.isMainFrame else { break }
             let direct = Unread.count(fromPage: payload["direct"])
             let indirect = (payload["indirect"] as? NSNumber)?.boolValue ?? false
             model?.setUnread(Unread(direct: direct, indirect: indirect), for: config.id)

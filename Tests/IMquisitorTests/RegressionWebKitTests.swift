@@ -246,9 +246,7 @@ final class WebKitRegressionTests: XCTestCase {
         // The popup's counter posts once when its page has loaded.
         _ = spin(timeout: 6, until: { h.model.unread[h.id] != Unread(direct: 5) })
         let unread = h.model.unread[h.id]
-        XCTExpectFailure(knownBug(7)) {
-            XCTAssertEqual(unread, Unread(direct: 5), "the popup's unread counter replaced the service's count")
-        }
+        XCTAssertEqual(unread, Unread(direct: 5), "the popup's unread counter replaced the service's count")
     }
 
     /// The "imq" handler is in the page world, so every frame can post to it.
@@ -276,9 +274,9 @@ final class WebKitRegressionTests: XCTestCase {
         }
         _ = spin(timeout: 10, until: { h.model.unread[h.id] == Unread(direct: 42) })
         let unread = h.model.unread[h.id]
-        XCTExpectFailure(knownBug(8)) {
-            XCTAssertNotEqual(unread, Unread(direct: 42), "a cross-origin iframe set the service's unread count")
-        }
+        // Fixed with #7 (only the main frame of the service's own web view counts). The notification
+        // half of #8 is still open.
+        XCTAssertNotEqual(unread, Unread(direct: 42), "a cross-origin iframe set the service's unread count")
     }
 
     private func downloadsFile(_ name: String) -> URL {
