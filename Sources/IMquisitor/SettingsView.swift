@@ -28,6 +28,8 @@ struct SettingsView: View {
                     .tabItem { Label("General", systemImage: "gearshape") }
                 ServicesSettings(model: model)
                     .tabItem { Label("Services", systemImage: "square.stack") }
+                ReleaseNotesSettings()
+                    .tabItem { Label("What's New", systemImage: "sparkles") }
             }
             .frame(maxWidth: 720)
             .padding(.horizontal, 24)

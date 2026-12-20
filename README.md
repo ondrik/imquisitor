@@ -57,7 +57,10 @@ Website: <https://ondrik.github.io/imquisitor/>
 - **Do Not Disturb** toggle (`⇧⌘D` or the bell in the sidebar), and per-service notification switches.
 - **Settings** (⌘, or the gear at the bottom of the sidebar), also shown in the main area: open at login, notification sound,
   Dock badge, Do Not Disturb, and a service list you can reorder by dragging.
-- **Runs in the background**: closing the window only hides it, and services keep receiving messages.
+- **Runs in the background**: closing the window only hides it, and services keep receiving
+  messages. `⌘W` doesn't close the main window (it closes Settings and sign-in popups).
+- **What's New**: Settings → What's New shows the release notes of recent versions (loaded from
+  GitHub when you open it).
 - Clicked links that leave the service open in your default browser. Sign-in popups stay in the app.
 - Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`, or ⌘ + scroll wheel) are supported.
 - Per-service custom user agent. The default makes WebKit identify as Safari.
@@ -70,6 +73,13 @@ Website: <https://ondrik.github.io/imquisitor/>
   automatically, and `⇧⌘L` fills it on demand. Filling happens only in HTTPS frames on the
   service's own hosts. The fill script runs in an isolated JavaScript world, so the page's own
   scripts cannot trigger it.
+
+## LINE
+
+LINE has no web client. The separate, unofficial
+[imquisitor-line](https://github.com/ondrik/imquisitor-line) helper provides one that you add as a
+Custom service. Read its warning first: it isn't affiliated with LINE, and using unofficial
+clients may violate LINE's terms of service.
 
 ## Requirements
 
