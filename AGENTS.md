@@ -33,6 +33,12 @@ swift run                               # quick experiments; notifications need 
   and test. Every compile error then costs a CI round trip, so read your changes carefully, e.g.
   check `import`s (Foundation types such as `JSONSerialization` need `import Foundation`) and
   Carbon/C types (`OSStatus(noErr)`).
+- `Tests/IMquisitorTests/RegressionTests.swift` and `RegressionWebKitTests.swift` guard bugs
+  found in review (the WebKit ones load pages from a local HTTP server, ~20 s). While a bug is
+  open, its failing assertion is wrapped in `XCTExpectFailure(knownBug(N))` (N = issue number),
+  so CI stays green and lists it under "Known bugs". The expectation is strict: when the bug is
+  fixed the test fails ("expected failure but none recorded"), so remove the marker when the bug
+  is fixed and keep the assertion.
 - The JavaScript in `UserScripts.swift` can be tested outside Xcode: the tests run it in
   JavaScriptCore against fake documents (`Tests/IMquisitorTests/UnreadScriptTests.swift`), and you
   can paste it into Node with a fake `document` for quick checks.

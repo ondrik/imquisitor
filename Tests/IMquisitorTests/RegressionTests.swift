@@ -1,0 +1,271 @@
+import AppKit
+import Foundation
+import JavaScriptCore
+import XCTest
+@testable import IMquisitor
+
+// Regression tests for bugs found in a code review (December 2026).
+//
+// Each test states the correct behaviour. While a bug is open, its failing assertion is wrapped
+// in `XCTExpectFailure(knownBug(N))`: the failure is reported as expected and CI stays green.
+// Expected failures are strict, so once the bug is fixed the test fails with "expected failure
+// but none recorded". Then remove the `XCTExpectFailure` wrapper (keep the assertion).
+//
+// XCTSkip means the test could not set up the situation (the message says why); it is not a
+// verdict either way.
+
+/// The reason string for `XCTExpectFailure` of an open bug.
+func knownBug(_ number: Int) -> String {
+    "known bug #\(number): https://github.com/ondrik/imquisitor/issues/\(number)"
+}
+
+final class RegressionTests: XCTestCase {
+
+    // MARK: Unread counts from page titles (#1)
+
+    /// imqParseTitle must not turn a long number in brackets into a huge count: ServiceSession
+    /// converts it with NSNumber.intValue (no range check).
+    func testTitleParser_hugeBracketCountIsBounded() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(UserScripts.titleParser)
+        let result = context.objectForKeyedSubscript("imqParseTitle")
+            .call(withArguments: ["Order (99999999999999999999) - Shop"])
+        let direct = result?.objectForKeyedSubscript("direct").toDouble() ?? 0
+        // The same conversion ServiceSession's "unread" handler applies to payload["direct"].
+        let asInt = NSNumber(value: direct).intValue
+        XCTExpectFailure(knownBug(1)) {
+            XCTAssertLessThanOrEqual(direct, 99_999,
+                                     "imqParseTitle returned \(direct); ServiceSession would store \(asInt)")
+        }
+    }
+
+    // MARK: services.json with one bad entry (#2)
+
+    func testLoadServices_oneBadEntryKeepsTheOthers() throws {
+        let file = Storage.servicesFile
+        if FileManager.default.fileExists(atPath: file.path) {
+            throw XCTSkip("\(file.path) exists; not touching a real configuration")
+        }
+        defer { try? FileManager.default.removeItem(at: file) }
+        // The second entry has no "name".
+        let json = """
+        [{"id":"0F6A5E0C-3C3B-4F5B-9E36-2B1D9A3F7E11","name":"Good","url":"https://chat.example.com"},
+         {"id":"0F6A5E0C-3C3B-4F5B-9E36-2B1D9A3F7E12","url":"https://broken.example.com"}]
+        """
+        try Data(json.utf8).write(to: file)
+        let loaded = Storage.loadServices()
+        XCTExpectFailure(knownBug(2)) {
+            XCTAssertEqual(loaded.map(\.name), ["Good"], "one bad entry dropped the whole list")
+        }
+    }
+
+    // MARK: Release notes (#5, #6)
+
+    /// The layout of the published v0.2.4 notes: a second paragraph of a list item.
+    func testReleaseNotes_indentedParagraphAfterBlankLineIsNotJoinedToNestedBullet() {
+        let notes = "- **Restart**:\n  - in the background;\n  - while you're using it, instead.\n\n"
+            + "  Automatic restarting can be turned off.\n\nThe first upgrade."
+        let blocks = ReleaseNotesMarkdown.blocks(notes)
+        XCTExpectFailure(knownBug(5)) {
+            XCTAssertTrue(blocks.contains(.bullet(level: 1, text: "while you're using it, instead.")),
+                          "blocks: \(blocks)")
+            XCTAssertFalse(blocks.contains(.bullet(level: 1,
+                                                   text: "while you're using it, instead. Automatic restarting can be turned off.")),
+                           "blocks: \(blocks)")
+        }
+    }
+
+    func testAutolink_trailingPeriodIsNotPartOfTheLink() {
+        let text = ReleaseNotesMarkdown.inline("See https://example.com/foo.")
+        XCTAssertEqual(String(text.characters), "See https://example.com/foo.")
+        XCTExpectFailure(knownBug(6)) {
+            XCTAssertEqual(text.runs.compactMap { $0.link }, [URL(string: "https://example.com/foo")!])
+        }
+    }
+
+    func testAutolink_urlInCodeSpanIsLeftAlone() {
+        let text = ReleaseNotesMarkdown.inline("Run `curl -L https://example.com/x | sh`")
+        XCTExpectFailure(knownBug(6)) {
+            XCTAssertEqual(String(text.characters), "Run curl -L https://example.com/x | sh")
+        }
+        XCTAssertTrue(text.runs.compactMap { $0.link }.isEmpty)
+    }
+
+    func testAutolink_urlInLinkTextIsNotNested() {
+        let text = ReleaseNotesMarkdown.inline("[see https://a.b/c](https://a.b/c)")
+        XCTExpectFailure(knownBug(6)) {
+            XCTAssertEqual(String(text.characters), "see https://a.b/c")
+            XCTAssertEqual(text.runs.compactMap { $0.link }, [URL(string: "https://a.b/c")!])
+        }
+    }
+
+    // MARK: Helper command ("Run with IMquisitor", #3)
+
+    /// Runs a command exactly as LocalHelpers.launch does: /bin/sh -c "exec " + command.
+    /// (launch is private, so the string is rebuilt here.)
+    private func runAsHelper(_ command: String) throws -> (status: Int32, output: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "exec " + command]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    private var shellName: String {
+        (try? FileManager.default.destinationOfSymbolicLink(atPath: "/private/var/select/sh")) ?? "unknown"
+    }
+
+    /// Control: checks the harness.
+    func testHelperCommand_plainCommandStarts() throws {
+        let run = try runAsHelper("echo HELPER-STARTED")
+        XCTAssertTrue(run.output.contains("HELPER-STARTED"), "status \(run.status), output: \(run.output)")
+    }
+
+    func testHelperCommand_envAssignmentPrefixStarts() throws {
+        let run = try runAsHelper("IMQ_TEST=1 echo HELPER-STARTED")
+        XCTExpectFailure(knownBug(3)) {
+            XCTAssertTrue(run.output.contains("HELPER-STARTED"),
+                          "/bin/sh -> \(shellName): status \(run.status), output: \(run.output)")
+        }
+    }
+
+    func testHelperCommand_cdThenCommandStarts() throws {
+        let run = try runAsHelper("cd /tmp && echo HELPER-STARTED")
+        XCTExpectFailure(knownBug(3)) {
+            XCTAssertTrue(run.output.contains("HELPER-STARTED"),
+                          "/bin/sh -> \(shellName): status \(run.status), output: \(run.output)")
+        }
+    }
+
+    // MARK: Site icons from .ico files
+
+    private static func append16(_ value: Int, to data: inout Data) {
+        data.append(UInt8(value & 0xff))
+        data.append(UInt8((value >> 8) & 0xff))
+    }
+
+    private static func append32(_ value: Int, to data: inout Data) {
+        for shift in [0, 8, 16, 24] { data.append(UInt8((value >> shift) & 0xff)) }
+    }
+
+    private static func png(side: Int) throws -> Data {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                 isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.red.setFill()
+        NSRect(x: 0, y: 0, width: side, height: side).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+    }
+
+    /// An .ico file with PNG entries in the given order (favicons usually list 16 px first).
+    private static func ico(sides: [Int]) throws -> Data {
+        let images = try sides.map { try png(side: $0) }
+        var data = Data()
+        append16(0, to: &data)
+        append16(1, to: &data)
+        append16(images.count, to: &data)
+        var offset = 6 + 16 * images.count
+        for (side, image) in zip(sides, images) {
+            data.append(UInt8(side >= 256 ? 0 : side))
+            data.append(UInt8(side >= 256 ? 0 : side))
+            data.append(0)
+            data.append(0)
+            append16(1, to: &data)
+            append16(32, to: &data)
+            append32(image.count, to: &data)
+            append32(offset, to: &data)
+            offset += image.count
+        }
+        for image in images { data.append(image) }
+        return data
+    }
+
+    /// Storage.saveIcon keeps the largest image of a multi-size .ico (checked: not a bug).
+    func testSiteIcon_multiSizeIcoIsSavedAtLargestSize() throws {
+        // ServiceSession.loadIcon reads downloaded icons with NSImage(data:), as here.
+        let image = try XCTUnwrap(NSImage(data: try Self.ico(sides: [16, 32, 48])),
+                                  "the ICO could not be read")
+        let inputSizes = image.representations.map { $0.pixelsWide }
+        guard inputSizes.max() == 48 else { throw XCTSkip("ICO decoded as \(inputSizes)") }
+        let id = UUID()
+        defer { Storage.deleteIcon(id) }
+        Storage.saveIcon(image, for: id)
+        let saved = try XCTUnwrap(Storage.loadIcon(id), "saveIcon wrote nothing")
+        let savedSize = saved.representations.map { $0.pixelsWide }.max() ?? 0
+        XCTAssertGreaterThanOrEqual(savedSize, 48,
+                                    "ICO with \(inputSizes) px images was saved as a \(savedSize) px PNG")
+    }
+}
+
+// MARK: - Badge overflow (#1; runs in a child process, because the bug is a crash)
+
+final class BadgeOverflowRegressionTests: XCTestCase {
+    private static let childKey = "IMQ_REGRESSION_CHILD"
+    private static let marker = "IMQ_REGRESSION_CHILD_RESULT="
+
+    /// Only does something in the child process started by the test below.
+    func testBadgeTextOverflow_childBody() {
+        guard ProcessInfo.processInfo.environment[Self.childKey] == "badgeText" else { return }
+        let text = AppModel.badgeText(for: [Unread(direct: Int.max), Unread(direct: 1)])
+        print(Self.marker + (text ?? "nil"))
+        fflush(stdout)
+    }
+
+    /// AppModel.badgeText adds the counts with a checked `+`: Int.max (what a huge page
+    /// count becomes) plus any other count traps. The child process must not crash.
+    func testBadgeText_hugeUnreadCountDoesNotCrash() throws {
+        let bundle = Bundle(for: BadgeOverflowRegressionTests.self).bundlePath
+        guard bundle.hasSuffix(".xctest") else { throw XCTSkip("test bundle path is \(bundle)") }
+        let spec = "IMquisitorTests.BadgeOverflowRegressionTests/testBadgeTextOverflow_childBody"
+        let argv0 = ProcessInfo.processInfo.arguments.first ?? ""
+        let process = Process()
+        if argv0.hasPrefix("/"), argv0.hasSuffix("xctest") {
+            process.executableURL = URL(fileURLWithPath: argv0)
+            process.arguments = ["-XCTest", spec, bundle]
+        } else {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+            process.arguments = ["xctest", "-XCTest", spec, bundle]
+        }
+        var environment = ProcessInfo.processInfo.environment
+        environment[Self.childKey] = "badgeText"
+        process.environment = environment
+        let log = FileManager.default.temporaryDirectory
+            .appendingPathComponent("imq-regression-child-\(UUID().uuidString).log")
+        FileManager.default.createFile(atPath: log.path, contents: nil)
+        defer { try? FileManager.default.removeItem(at: log) }
+        let handle = try FileHandle(forWritingTo: log)
+        process.standardOutput = handle
+        process.standardError = handle
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        let deadline = Date().addingTimeInterval(180)
+        while process.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+        if process.isRunning {
+            process.terminate()
+            throw XCTSkip("child process timed out")
+        }
+        try? handle.close()
+        let output = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+        let finished = output.contains(Self.marker)
+        let crashed = process.terminationReason == .uncaughtSignal
+            || output.contains("overflow") || output.contains("crash") || output.contains("signal")
+        if !finished && !crashed {
+            throw XCTSkip("child did not run the test: status \(process.terminationStatus)\n\(output.suffix(2000))")
+        }
+        XCTExpectFailure(knownBug(1)) {
+            XCTAssertTrue(finished,
+                          "badgeText([Int.max, 1]) crashed the process: reason \(process.terminationReason.rawValue), "
+                          + "status \(process.terminationStatus)\n\(output.suffix(2000))")
+        }
+    }
+}

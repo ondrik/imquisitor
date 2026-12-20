@@ -14,7 +14,21 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Unit tests
-        run: swift test
+        shell: bash
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee test.log
+
+      # Open bugs are guarded by tests wrapped in XCTExpectFailure (see AGENTS.md).
+      - name: Known bugs (expected failures)
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Known bugs (expected test failures)"
+            echo
+            grep -o "known bug #[0-9]*: [^ ]*" test.log | sort -t'#' -k2 -n -u | sed 's/^/- /' || echo "none"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build app (universal)
         run: UNIVERSAL=1 ./scripts/make-app.sh
