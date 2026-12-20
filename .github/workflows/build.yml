@@ -13,6 +13,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Unit tests
+        run: swift test
+
       - name: Build app (universal)
         run: UNIVERSAL=1 ./scripts/make-app.sh
 

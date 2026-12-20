@@ -12,17 +12,25 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
     case messenger
     case googleChat
     case googleMessages
+    case googleVoice
+    case googleMeet
     case zulip
     case mattermost
     case rocketChat
     case element
+    case nextcloudTalk
+    case zoom
+    case webex
     case instagram
     case x
     case bluesky
     case mastodon
+    case reddit
     case linkedin
     case gmail
     case outlook
+    case protonMail
+    case fastmail
     case custom
 
     var id: String { rawValue }
@@ -37,6 +45,14 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .messenger: return "Messenger"
         case .googleChat: return "Google Chat"
         case .googleMessages: return "Google Messages"
+        case .googleVoice: return "Google Voice"
+        case .googleMeet: return "Google Meet"
+        case .nextcloudTalk: return "Nextcloud Talk"
+        case .zoom: return "Zoom"
+        case .webex: return "Webex"
+        case .reddit: return "Reddit Chat"
+        case .protonMail: return "Proton Mail"
+        case .fastmail: return "Fastmail"
         case .zulip: return "Zulip"
         case .mattermost: return "Mattermost"
         case .rocketChat: return "Rocket.Chat"
@@ -63,6 +79,14 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .messenger: return ["facebook", "meta", "fb"]
         case .googleChat: return ["hangouts", "workspace", "gmail", "team"]
         case .googleMessages: return ["sms", "rcs", "android", "text"]
+        case .googleVoice: return ["phone", "sms", "calls", "voicemail", "google"]
+        case .googleMeet: return ["video", "meetings", "calls", "hangouts", "google", "workspace"]
+        case .nextcloudTalk: return ["chat", "team", "self-hosted", "open source", "spreed", "video"]
+        case .zoom: return ["team chat", "meetings", "video", "work", "workplace"]
+        case .webex: return ["cisco", "meetings", "team", "work", "video"]
+        case .reddit: return ["chat", "dm", "social", "messages"]
+        case .protonMail: return ["mail", "email", "proton", "protonmail", "encrypted", "privacy"]
+        case .fastmail: return ["mail", "email", "privacy"]
         case .zulip: return ["chat", "team", "streams", "open source"]
         case .mattermost: return ["chat", "team", "self-hosted", "open source"]
         case .rocketChat: return ["chat", "team", "self-hosted", "open source"]
@@ -90,6 +114,14 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .messenger: return URL(string: "https://www.facebook.com/favicon.ico")
         case .googleChat: return URL(string: "https://www.gstatic.com/images/branding/product/2x/chat_2020q4_48dp.png")
         case .googleMessages: return URL(string: "https://www.gstatic.com/images/branding/product/2x/messages_48dp.png")
+        case .googleVoice: return URL(string: "https://www.gstatic.com/images/branding/product/2x/voice_2020q4_48dp.png")
+        case .googleMeet: return URL(string: "https://www.gstatic.com/images/branding/product/2x/meet_2020q4_48dp.png")
+        case .nextcloudTalk: return URL(string: "https://github.com/nextcloud.png")
+        case .zoom: return URL(string: "https://github.com/zoom.png")
+        case .webex: return URL(string: "https://github.com/webex.png")
+        case .reddit: return URL(string: "https://www.redditstatic.com/shreddit/assets/favicon/192x192.png")
+        case .protonMail: return URL(string: "https://github.com/ProtonMail.png")
+        case .fastmail: return URL(string: "https://github.com/fastmail.png")
         case .zulip: return URL(string: "https://zulip.com/static/images/logo/zulip-icon-128x128.png")
         case .mattermost: return URL(string: "https://mattermost.com/favicon.ico")
         case .rocketChat: return URL(string: "https://www.rocket.chat/favicon.ico")
@@ -116,6 +148,13 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .messenger: return "https://www.messenger.com/"
         case .googleChat: return "https://chat.google.com/"
         case .googleMessages: return "https://messages.google.com/web/"
+        case .googleVoice: return "https://voice.google.com/u/0/"
+        case .googleMeet: return "https://meet.google.com/"
+        case .zoom: return "https://app.zoom.us/wc/team-chat"
+        case .webex: return "https://web.webex.com/"
+        case .reddit: return "https://www.reddit.com/chat/"
+        case .protonMail: return "https://mail.proton.me/"
+        case .fastmail: return "https://app.fastmail.com/"
         case .element: return "https://app.element.io/"
         case .instagram: return "https://www.instagram.com/direct/inbox/"
         case .x: return "https://x.com/messages"
@@ -123,7 +162,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .linkedin: return "https://www.linkedin.com/messaging/"
         case .gmail: return "https://mail.google.com/"
         case .outlook: return "https://outlook.office.com/mail/"
-        case .zulip, .mattermost, .rocketChat, .mastodon, .custom: return ""
+        case .zulip, .mattermost, .rocketChat, .mastodon, .nextcloudTalk, .custom: return ""
         }
     }
 
@@ -133,6 +172,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .mattermost: return "https://mattermost.example.com"
         case .rocketChat: return "https://chat.example.com"
         case .mastodon: return "https://mastodon.social"
+        case .nextcloudTalk: return "https://cloud.example.com/apps/spreed/"
         default: return "https://…"
         }
     }
@@ -155,6 +195,23 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
             return "If Google refuses the sign-in (\"browser may not be secure\"), try a full Safari user agent below."
         case .googleMessages:
             return "Pair with Google Messages on your Android phone (profile picture → Device pairing → QR code scanner)."
+        case .googleVoice:
+            return "Calls, texts and voicemail of your Google Voice number. If Google refuses the sign-in, try a full Safari user agent below."
+        case .googleMeet:
+            return "Video meetings. IMquisitor asks macOS for camera and microphone access the first time. "
+                + "Screen sharing is limited in embedded web views."
+        case .nextcloudTalk:
+            return "Enter your Nextcloud server followed by /apps/spreed/, e.g. https://cloud.example.com/apps/spreed/."
+        case .zoom:
+            return "Opens Zoom Team Chat. Meetings you join from it open in the Zoom app."
+        case .webex:
+            return "Webex messaging and spaces. Sign in with your work email."
+        case .reddit:
+            return "Opens Reddit's chats and direct messages."
+        case .protonMail:
+            return "Sign in with your Proton account. Your mailbox password never leaves the page, as in a browser."
+        case .fastmail:
+            return "Sign in with your Fastmail account."
         case .zulip:
             return "Enter your Zulip organization URL, e.g. https://chat.zulip.org."
         case .mattermost:
@@ -195,6 +252,13 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .messenger: return ["messenger.com", "facebook.com"]
         case .googleChat: return ["chat.google.com", "mail.google.com", "accounts.google.com", "workspace.google.com"]
         case .googleMessages: return ["messages.google.com", "accounts.google.com"]
+        case .googleVoice: return ["voice.google.com", "accounts.google.com"]
+        case .googleMeet: return ["meet.google.com", "accounts.google.com"]
+        case .zoom: return ["zoom.us", "zoom.com"]
+        case .webex: return ["webex.com"]
+        case .reddit: return ["reddit.com", "chat.reddit.com"]
+        case .protonMail: return ["proton.me"]
+        case .fastmail: return ["fastmail.com"]
         case .element: return ["element.io", "matrix.org"]
         case .instagram: return ["instagram.com"]
         case .x: return ["x.com", "twitter.com"]
@@ -202,7 +266,7 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .linkedin: return ["linkedin.com"]
         case .gmail: return ["mail.google.com", "accounts.google.com"]
         case .outlook: return ["outlook.office.com", "outlook.office365.com", "outlook.live.com", "outlook.cloud.microsoft", "login.microsoftonline.com", "login.live.com", "login.microsoft.com"]
-        case .zulip, .mattermost, .rocketChat, .mastodon, .custom: return []
+        case .zulip, .mattermost, .rocketChat, .mastodon, .nextcloudTalk, .custom: return []
         }
     }
 
@@ -214,6 +278,8 @@ enum ServiceKind: String, Codable, CaseIterable, Identifiable {
         case .teams: return ["login.microsoftonline.com", "login.live.com", "login.microsoft.com"]
         case .googleChat: return ["accounts.google.com"]
         case .googleMessages: return ["accounts.google.com"]
+        case .googleVoice: return ["accounts.google.com"]
+        case .googleMeet: return ["accounts.google.com"]
         case .gmail: return ["accounts.google.com"]
         case .outlook: return ["login.microsoftonline.com", "login.live.com", "login.microsoft.com"]
         default: return []

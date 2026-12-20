@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var scrollMonitor: Any?
     private var zoomScrollAccumulator: CGFloat = 0
     private var cancellables = Set<AnyCancellable>()
+    private var menuBarItem: MenuBarItem?
 
     override init() {
         model = AppModel()
@@ -37,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installKeyMonitor()
 
         model.showWindow = { [weak self] in self?.showWindow() }
+        model.hotKey.action = { [weak self] in self?.toggleWindow() }
+        model.applyGlobalShortcut()
+        menuBarItem = MenuBarItem(model: model)
         model.startSessions()
         model.updates.start()
 
@@ -109,6 +113,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
         container.focusSelected()
+    }
+
+    /// The global shortcut: hides IMquisitor when it is in front, otherwise brings it up.
+    private func toggleWindow() {
+        if NSApp.isActive, window.isVisible, window.isKeyWindow {
+            NSApp.hide(nil)
+        } else {
+            showWindow()
+        }
     }
 
     private func updateTitle() {
@@ -203,6 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let viewMenu = NSMenu(title: "View")
         addItem(to: viewMenu, "Reload", #selector(reloadService(_:)), "r")
+        addItem(to: viewMenu, "Reload All Services", #selector(reloadAllServices(_:)), "r")
+            .keyEquivalentModifierMask = [.command, .shift]
         addItem(to: viewMenu, "Back", #selector(goBack(_:)), "[")
         addItem(to: viewMenu, "Forward", #selector(goForward(_:)), "]")
         viewMenu.addItem(.separator())
@@ -279,6 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Actions
 
     @objc private func reloadService(_ sender: Any?) { model.reload() }
+    @objc private func reloadAllServices(_ sender: Any?) { model.reloadAll() }
     @objc private func goBack(_ sender: Any?) { model.goBack() }
     @objc private func goForward(_ sender: Any?) { model.goForward() }
     @objc private func zoomIn(_ sender: Any?) { model.zoom(by: 1.1) }

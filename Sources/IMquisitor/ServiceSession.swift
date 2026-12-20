@@ -37,6 +37,10 @@ final class ServiceSession: NSObject {
     private var iconFetched = false
     /// Reloads after the local helper could not be reached (see didFailProvisionalNavigation).
     private var helperRetries = 0
+    /// When the pending responsiveness check was sent (see checkResponsive).
+    private var pingSent: Date?
+    /// Recent crashes of the page's process; reloading stops when it keeps crashing.
+    private var crashes = CrashLog()
 
     init(config: ServiceConfig, model: AppModel) {
         self.config = config
@@ -52,16 +56,7 @@ final class ServiceSession: NSObject {
         configuration.mediaTypesRequiringUserActionForPlayback = []
 
         let contentController = WKUserContentController()
-        contentController.addUserScript(WKUserScript(source: UserScripts.notificationShim,
-                                                     injectionTime: .atDocumentStart,
-                                                     forMainFrameOnly: false))
-        contentController.addUserScript(WKUserScript(source: UserScripts.unreadCounter,
-                                                     injectionTime: .atDocumentEnd,
-                                                     forMainFrameOnly: true))
-        contentController.addUserScript(WKUserScript(source: UserScripts.autofill,
-                                                     injectionTime: .atDocumentEnd,
-                                                     forMainFrameOnly: false,
-                                                     in: Self.autofillWorld))
+        Self.installUserScripts(in: contentController, for: config)
         configuration.userContentController = contentController
 
         webView = ServiceWebView(frame: .zero, configuration: configuration)
@@ -80,9 +75,30 @@ final class ServiceSession: NSObject {
         model.helpers.whenReady(config) { [weak self] in self?.goHome() }
     }
 
+    private static func installUserScripts(in controller: WKUserContentController, for config: ServiceConfig) {
+        controller.removeAllUserScripts()
+        controller.addUserScript(WKUserScript(source: UserScripts.notificationShim,
+                                              injectionTime: .atDocumentStart,
+                                              forMainFrameOnly: false))
+        controller.addUserScript(WKUserScript(source: UserScripts.unreadCounter(kind: config.kind,
+                                                                                selector: config.unreadSelector),
+                                              injectionTime: .atDocumentEnd,
+                                              forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(source: UserScripts.autofill,
+                                              injectionTime: .atDocumentEnd,
+                                              forMainFrameOnly: false,
+                                              in: autofillWorld))
+    }
+
     func apply(_ new: ServiceConfig, reloadIfURLChanged: Bool) {
         let urlChanged = new.url != config.url
+        let selectorChanged = new.unreadSelector != config.unreadSelector
         config = new
+        if selectorChanged {
+            // The unread counter is injected when a page loads: reload with the new one.
+            Self.installUserScripts(in: webView.configuration.userContentController, for: new)
+            if !urlChanged { reload() }
+        }
         if let ua = new.customUserAgent, !ua.isEmpty {
             webView.customUserAgent = ua
         } else {
@@ -115,41 +131,49 @@ final class ServiceSession: NSObject {
 
     // MARK: Links
 
-    func isInternal(_ url: URL) -> Bool {
-        guard let host = url.host, !host.isEmpty else { return true }
-        return isInternalHost(host)
+    func isInternal(_ url: URL) -> Bool { config.isInternal(url) }
+    func isInternalHost(_ host: String) -> Bool { config.isInternalHost(host) }
+    func isAuthURL(_ url: URL) -> Bool { config.isAuthURL(url) }
+    func isSignInURL(_ url: URL) -> Bool { config.isSignInURL(url) }
+
+    // MARK: Health
+
+    /// Asks the page for a trivial answer. Returns for how many seconds the previous
+    /// question has been waiting for one (0 when it was answered and a new one was sent).
+    /// A page that does not answer for long is hung, e.g. in an endless script.
+    func checkResponsive(now: Date = Date()) -> TimeInterval {
+        if let sent = pingSent { return now.timeIntervalSince(sent) }
+        pingSent = now
+        webView.evaluateJavaScript("1") { [weak self] _, _ in
+            Task { @MainActor in self?.pingAnswered() }
+        }
+        return 0
     }
 
-    func isInternalHost(_ host: String) -> Bool {
-        let h = host.lowercased()
-        return config.internalHosts.contains { h == $0 || h.hasSuffix("." + $0) }
+    /// Forget a pending check, e.g. after the Mac slept (the page could not answer then).
+    func resetResponsiveCheck() {
+        pingSent = nil
     }
 
-    func isAuthURL(_ url: URL) -> Bool {
-        guard let host = url.host?.lowercased() else { return false }
-        return config.kind.authHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+    private func pingAnswered() {
+        pingSent = nil
+        model?.serviceResponded(config.id)
     }
 
-    /// Sign-in pages of common account providers ("Sign in with Google/Apple/…"). Any
-    /// service may use them, so they stay in the app (in a popup or in place) instead of
-    /// going to the default browser, where the sign-in could not reach the service.
-    static let identityProviders: [(host: String, pathPrefix: String)] = [
-        ("accounts.google.com", "/"),
-        ("appleid.apple.com", "/"),
-        ("login.microsoftonline.com", "/"),
-        ("login.live.com", "/"),
-        ("login.microsoft.com", "/"),
-        ("github.com", "/login"),
-        ("www.facebook.com", "/dialog/oauth"),
-        ("www.facebook.com", "/login"),
-        ("m.facebook.com", "/dialog/oauth"),
-    ]
+    /// The process that runs the page (WebKit SPI; nil if unavailable).
+    var processID: pid_t? {
+        let selector = NSSelectorFromString("_webProcessIdentifier")
+        guard webView.responds(to: selector),
+              let pid = (webView.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value,
+              pid > 0 else { return nil }
+        return pid
+    }
 
-    func isSignInURL(_ url: URL) -> Bool {
-        if isAuthURL(url) { return true }
-        guard let host = url.host?.lowercased() else { return false }
-        let path = url.path.isEmpty ? "/" : url.path
-        return Self.identityProviders.contains { host == $0.host && path.hasPrefix($0.pathPrefix) }
+    /// Ends the page's process right away (WebKit SPI), for a page that hangs.
+    /// Call after teardown, so that the termination is not reported as a crash.
+    func killProcess() {
+        let selector = NSSelectorFromString("_killWebContentProcess")
+        if webView.responds(to: selector) { webView.perform(selector) }
     }
 
     /// Decides what to do with a request for a new window (target=_blank or window.open).
@@ -400,8 +424,14 @@ extension ServiceSession: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        NSLog("IMquisitor: web content process of \(config.name) terminated, reloading")
-        reload()
+        pingSent = nil
+        if crashes.record() {
+            NSLog("IMquisitor: web content process of \(config.kind.rawValue) terminated, reloading")
+            reload()
+        } else {
+            NSLog("IMquisitor: web content process of \(config.kind.rawValue) keeps terminating, not reloading")
+            model?.setTrouble(.crashing, for: config.id)
+        }
     }
 }
 

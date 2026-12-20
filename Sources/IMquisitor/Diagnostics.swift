@@ -46,7 +46,8 @@ enum Diagnostics {
         lines.append("## Settings")
         lines.append("Do Not Disturb: \(model.doNotDisturb), sound: \(model.notificationSound), "
             + "Dock badge: \(model.showDockBadge), restart after update: \(model.updates.autoRestart), "
-            + "check for updates: \(model.updates.checkAutomatically)")
+            + "check for updates: \(model.updates.checkAutomatically), menu bar icon: \(model.showMenuBarIcon), "
+            + "global shortcut: \(model.globalShortcut?.display ?? "none")")
         lines.append("")
         lines.append("## Services (\(model.services.count))")
         for (index, service) in model.services.enumerated() {
@@ -59,6 +60,11 @@ enum Diagnostics {
             if let minutes = service.checkWhileAsleepMinutes { flags.append("checks every \(minutes) min while asleep") }
             if service.helperCommand != nil { flags.append("runs a local helper") }
             if service.customUserAgent != nil { flags.append("custom user agent") }
+            if service.unreadSelector != nil { flags.append("custom unread selector") }
+            if let trouble = model.trouble[service.id] {
+                flags.append(trouble == .crashing ? "keeps crashing" : "not responding")
+            }
+            if let bytes = model.memory[service.id] { flags.append(ProcessMemory.format(bytes)) }
             if let zoom = service.zoom { flags.append("zoom \(Int(zoom * 100))%") }
             if let unread = model.unread[service.id], unread.direct > 0 || unread.indirect {
                 flags.append("unread \(unread.direct)\(unread.indirect ? "+" : "")")

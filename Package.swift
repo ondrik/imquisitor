@@ -8,6 +8,11 @@ let package = Package(
         .executableTarget(
             name: "IMquisitor",
             path: "Sources/IMquisitor"
-        )
+        ),
+        .testTarget(
+            name: "IMquisitorTests",
+            dependencies: ["IMquisitor"],
+            path: "Tests/IMquisitorTests"
+        ),
     ]
 )

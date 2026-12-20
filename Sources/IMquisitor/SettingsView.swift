@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import ServiceManagement
 import SwiftUI
 
@@ -56,6 +57,22 @@ private struct GeneralSettings: View {
 
             Section("Sidebar") {
                 Toggle("Show ⌘1…⌘9 next to the service icons", isOn: $showShortcuts)
+            }
+
+            Section {
+                Toggle("Show IMquisitor in the menu bar", isOn: $model.showMenuBarIcon)
+                LabeledContent("Show or hide IMquisitor from any app") {
+                    ShortcutRecorder(model: model)
+                }
+                if let error = model.globalShortcutError {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
+            } header: {
+                Text("Menu Bar and Shortcut")
+            } footer: {
+                Text("The menu bar icon shows the total unread count; its menu lists your services. "
+                     + "The shortcut works everywhere, e.g. ⌃⌥⌘I.")
+                    .foregroundStyle(.secondary)
             }
 
             Section("Notifications") {
@@ -133,7 +150,17 @@ private struct ServicesSettings: View {
                         Text(service.name)
                             .foregroundStyle(service.enabled ? .primary : .secondary)
                         Spacer()
-                        Text(service.kind.displayName).foregroundStyle(.secondary)
+                        if let bytes = model.memory[service.id] {
+                            Text(ProcessMemory.format(bytes))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .help("Memory used by this service's page")
+                        } else if service.enabled && model.asleep.contains(service.id) {
+                            Text("asleep").foregroundStyle(.tertiary)
+                        }
+                        Text(service.kind.displayName)
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 110, alignment: .trailing)
                     }
                     .tag(service.id)
                     .contextMenu {
@@ -160,7 +187,7 @@ private struct ServicesSettings: View {
                 .disabled(selection == nil)
                 .help("Remove selected service")
                 Spacer()
-                Text("Drag to reorder.").font(.caption).foregroundStyle(.secondary)
+                Text(memorySummary).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Edit…") {
                     if let service = selection.flatMap(model.service) { model.requestEditor(service) }
@@ -169,6 +196,76 @@ private struct ServicesSettings: View {
             }
         }
         .padding(16)
+        .task {
+            // Fresh numbers while the list is shown.
+            while !Task.isCancelled {
+                model.refreshMemory()
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+    }
+
+    private var memorySummary: String {
+        let total = model.totalMemory
+        guard total > 0 else { return "Drag to reorder." }
+        return "Drag to reorder. Pages use \(ProcessMemory.format(total)) in total; "
+            + "put rarely used ones to sleep to save memory."
+    }
+}
+
+/// Records the global shortcut: click, then press the keys. Esc cancels, ⌫ removes it.
+private struct ShortcutRecorder: View {
+    @ObservedObject var model: AppModel
+    @State private var recording = false
+    @State private var monitor: Any?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(recording ? "Type the shortcut…" : (model.globalShortcut?.display ?? "Record Shortcut")) {
+                if recording { stop() } else { start() }
+            }
+            .frame(minWidth: 130)
+            if model.globalShortcut != nil && !recording {
+                Button {
+                    model.globalShortcut = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Remove the shortcut")
+            }
+        }
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        // Pressing the current shortcut should record it, not hide the app.
+        model.hotKey.unregister()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if Int(event.keyCode) == kVK_Escape && flags.isEmpty {
+                stop()
+            } else if [kVK_Delete, kVK_ForwardDelete].contains(Int(event.keyCode)) && flags.isEmpty {
+                model.globalShortcut = nil
+                stop()
+            } else if let shortcut = HotKeyShortcut.from(event), shortcut.isUsable {
+                model.globalShortcut = shortcut
+                stop()
+            } else {
+                NSSound.beep()
+            }
+            return nil
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if recording {
+            recording = false
+            model.applyGlobalShortcut()
+        }
     }
 }
 

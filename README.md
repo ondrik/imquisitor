@@ -1,8 +1,9 @@
 # IMquisitor
 
 A small native macOS app that puts web-based chat services (Discord, Slack, Microsoft Teams,
-WhatsApp, Telegram, Messenger, Google Chat, Google Messages, Zulip, Mattermost, Rocket.Chat,
-Element/Matrix, Instagram, X, Bluesky, Mastodon, LinkedIn, Gmail, Outlook, or any web app) into one window with a sidebar, in the spirit of Rambox/Ferdium, but built on
+WhatsApp, Telegram, Messenger, Google Chat, Google Messages, Google Voice, Google Meet, Zulip,
+Mattermost, Rocket.Chat, Element/Matrix, Nextcloud Talk, Zoom, Webex, Instagram, X, Bluesky, Mastodon,
+Reddit, LinkedIn, Gmail, Outlook, Proton Mail, Fastmail, or any web app) into one window with a sidebar, in the spirit of Rambox/Ferdium, but built on
 Swift + AppKit/SwiftUI + `WKWebView` instead of Electron.
 
 Website: <https://ondrik.github.io/imquisitor/>
@@ -11,7 +12,22 @@ Website: <https://ondrik.github.io/imquisitor/>
 
 - **Sidebar switching**: click an icon, `⌘1`–`⌘9`, `⌃⇥` / `⌃⇧⇥`, `⌥⌘↓` / `⌥⌘↑`, or `⌘J` to jump to the next service with unread messages.
 - **Separate sessions**: every service has its own persistent `WKWebsiteDataStore`, so you can be signed in to several accounts of the same service.
-- **Unread badges** in the sidebar and on the Dock icon. Counts are read from the page title, e.g. `(3) Discord`; a `•` prefix means unread without a count.
+- **Unread badges** in the sidebar, on the Dock icon and in the menu bar. Counts come from the page
+  title (`(3) Discord`, `Element [5]`; a `•` or `*` prefix means unread without a count) and, for
+  services whose title has no count (Slack, Google Chat, Google Messages, Google Voice, Telegram,
+  Outlook, Zoom, Webex, Nextcloud Talk, Proton Mail, Fastmail, Bluesky), from the badges in the
+  service's own sidebar. For any other site you can enter a CSS selector of its unread badge
+  (editor → "Unread count element").
+- **Menu bar icon** with the total unread count; its menu lists your services, Next Unread and
+  Do Not Disturb (Settings → General).
+- **Global shortcut** to show or hide IMquisitor from any app, e.g. `⌃⌥⌘I` (Settings → General →
+  "Show or hide IMquisitor from any app"). No Accessibility permission needed.
+- **Hung and crashing pages**: IMquisitor asks every page every 30 seconds whether it still
+  answers. One that does not gets a warning sign on its icon and a "not responding" banner with a
+  Restart button; in the background it is restarted by itself after two minutes. A page whose process
+  crashes is reloaded, but not more than three times in five minutes. View → Reload All Services (`⇧⌘R`).
+- **Memory per service**: hover over an icon, right-click it, or see Settings → Services, which
+  also shows the total. It is the memory of each page's own WebKit process.
 - **Native notifications**: the web Notifications API is replaced with a shim that posts macOS notifications. Clicking one opens the right service and conversation.
 - **Enable / disable** a service (right-click its icon, the editor, or Settings → Services). A
   disabled service is not loaded and sends no notifications, but stays signed in.
@@ -148,7 +164,9 @@ require an app bundle.
 | `ServiceKind.swift` | Built-in catalog: default URLs, hosts treated as "inside" the service |
 | `ServiceSession.swift` | One service: `WKWebView`, isolated data store, JS bridge, links, downloads, permissions |
 | `PopupController.swift` | Windows opened by pages (sign-in popups) |
-| `UserScripts.swift` | Injected JS: notification shim, unread counter, icon finder |
+| `UserScripts.swift` | Injected JS: notification shim, unread counters (title and per service), icon finder |
+| `Health.swift`, `TroubleBanner.swift` | Hung/crashing page detection, process memory |
+| `MenuBarItem.swift`, `GlobalHotKey.swift` | Menu bar icon and the system-wide shortcut |
 | `AppModel.swift` | Service list, selection, persistence, badges, notification routing |
 | `Notifier.swift` | `UNUserNotificationCenter` wrapper |
 | `SidebarView.swift`, `ServiceEditor.swift` | SwiftUI sidebar and add/edit sheet |
@@ -159,8 +177,9 @@ require an app bundle.
 
 - **Google sign-in** may refuse embedded browsers. The default Safari user agent usually
   helps; if not, set a full Safari UA string for that service.
-- **Unread detection** is title-based. It works for Discord and Zulip. Google Chat may need a
-  service-specific rule (see `UserScripts.unreadCounter`).
+- **Unread detection** for services without a count in their title reads their page, whose markup
+  changes now and then. When it stops finding the badges, the title is used again; please report it.
+  The per-service rules follow the [Ferdium recipes](https://github.com/ferdium/ferdium-recipes) (MIT).
 - **Screen sharing** in calls is limited in `WKWebView`.
 - **Passkeys and Safari/Passwords-app autofill** are not available: macOS reserves them for real
   browsers and for apps the website itself has registered. Use a password with 2FA, Discord's QR
@@ -171,10 +190,13 @@ require an app bundle.
 
 ## Ideas / roadmap
 
-- Global hotkey to show or hide the window, and a menu bar icon with the unread total
-- Hibernating services that haven't been used for a while, to save memory
-- Launch at login (`SMAppService`)
-- Drag-and-drop reordering, per-service custom CSS/JS, app icon
+- Quick switcher (`⌘K`): type part of a service name to jump to it
+- Do Not Disturb on a schedule, or following macOS Focus, with exceptions per service
+- Groups of services ("Work", "Personal") and drag-and-drop reordering in the sidebar
+- Per-service custom CSS/JS, and a dark mode for sites that have none
+- Export and import of the service list and settings
+- Opening a service in a window of its own
+- Linux and Windows versions (as a separate app)
 
 ## License
 

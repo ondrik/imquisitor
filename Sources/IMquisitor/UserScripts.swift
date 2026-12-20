@@ -88,23 +88,162 @@ enum UserScripts {
     })();
     """#
 
-    /// Reads the unread count from the page title, which is how Discord ("(3) Discord",
-    /// "• Discord"), Zulip ("(5) … - Zulip") and many others expose it.
-    static let unreadCounter = #"""
+    /// Parses an unread count out of a page title: "(3) Discord", "Inbox (12) - Gmail",
+    /// "Element [5]", "4 unread"; a leading "•", "●", "*" or "(*)" means unread without a count.
+    /// Kept separate so that the tests can run it in JavaScriptCore.
+    static let titleParser = #"""
+    function imqParseTitle(title) {
+      title = String(title || '');
+      var m = title.match(/\((\d+)\+?\)/) || title.match(/\[(\d+)\+?\]/) || title.match(/(\d+)\s+unread/i);
+      if (m) return { direct: parseInt(m[1], 10) || 0, indirect: false };
+      if (/^\s*[•●*]/.test(title) || /^\s*\(\s*[•●*]\s*\)/.test(title)) return { direct: 0, indirect: true };
+      return { direct: 0, indirect: false };
+    }
+    function imqNumber(text) {
+      var m = String(text || '').replace(/[\s,. ]/g, '').match(/\d+/);
+      return m ? parseInt(m[0], 10) : 0;
+    }
+    function imqMerge(dom, title) {
+      if (!dom) return title;
+      return { direct: dom.direct > 0 ? dom.direct : title.direct, indirect: !!(dom.indirect || title.indirect) };
+    }
+    """#
+
+    /// Unread counters for services whose page title has no count (or not the useful one).
+    /// They read the badges in the service's own sidebar. Web apps change their markup,
+    /// so every counter may stop finding anything; the title is then used again.
+    /// Selectors follow the Ferdium recipes (MIT): https://github.com/ferdium/ferdium-recipes
+    static let domCounters = #"""
+    function imqCounters(document, location) {
+      function sum(sel) {
+        var t = 0;
+        document.querySelectorAll(sel).forEach(function (e) { t += imqNumber(e.textContent); });
+        return t;
+      }
+      function count(sel) { return document.querySelectorAll(sel).length; }
+      return {
+        slack: function () {
+          var unread = '.p-channel_sidebar__channel--unread:not(.p-channel_sidebar__channel--muted)';
+          if (!document.querySelector('.p-channel_sidebar')) return null;
+          return { direct: sum(unread + ' .p-channel_sidebar__badge'), indirect: count(unread) > 0 };
+        },
+        googleChat: function () {
+          var d = document.querySelector('div[data-section-type="1"] div.TeR7uc');
+          var i = document.querySelector('div[data-section-type="2"] div.TeR7uc');
+          if (!d && !i) return null;
+          return { direct: d ? imqNumber(d.textContent) : 0, indirect: !!(i && imqNumber(i.textContent)) };
+        },
+        googleMessages: function () {
+          return { direct: count('.text-content.unread'), indirect: false };
+        },
+        googleVoice: function () {
+          var el = document.querySelector('.msgCount');
+          if (el && el.textContent) return { direct: imqNumber(el.textContent), indirect: false };
+          return { direct: sum('a[gv-test-id="sidenav-messages"] .navItemBadge, a[gv-test-id="sidenav-calls"] .navItemBadge, '
+                               + 'a[gv-test-id="sidenav-voicemail"] .navItemBadge'), indirect: false };
+        },
+        telegram: function () {
+          if (/^\/k/.test(location.pathname)) {
+            var direct = 0, groups = 0;
+            document.querySelectorAll('.rp:not(.is-muted)').forEach(function (row) {
+              var badge = row.querySelector('.dialog-subtitle-badge');
+              if (!badge) return;
+              if (Number(row.dataset.peerId) > 0) direct += imqNumber(badge.textContent);
+              else groups += imqNumber(badge.textContent);
+            });
+            return { direct: direct, indirect: groups > 0 };
+          }
+          return { direct: sum('.chat-list .ListItem.private .ChatBadge.unread:not(.muted)'),
+                   indirect: sum('.chat-list .ListItem.group .ChatBadge.unread:not(.muted)') > 0 };
+        },
+        element: function () {
+          return { direct: 0, indirect: count('.mx_SpaceTreeLevel .mx_NotificationBadge_dot') > 0 };
+        },
+        nextcloudTalk: function () {
+          var c = '.counter-bubble__counter';
+          return { direct: sum(c + '--highlighted'),
+                   indirect: sum('.app-navigation-entry__counter, ' + c + ':not(' + c + '--highlighted)') > 0 };
+        },
+        zoom: function () {
+          return { direct: sum('[class*="lowerBadge-"] [class*="numberBadge-"]'), indirect: count('[class*="modeUnread-"]') > 0 };
+        },
+        webex: function () {
+          var e = document.querySelector('.navigation-list-item--badgeCount, .navigation-list-item--badgeCount-minimized');
+          return e ? { direct: imqNumber(e.textContent), indirect: false } : null;
+        },
+        bluesky: function () {
+          var messages = document.querySelector('a[href^="/messages"] [aria-label*="unread"]');
+          var notifications = document.querySelector('a[href^="/notifications"] [aria-label*="unread"]');
+          if (!messages && !notifications) return null;
+          return { direct: messages ? imqNumber(messages.textContent || messages.getAttribute('aria-label')) : 0,
+                   indirect: !!notifications };
+        },
+        outlook: function () {
+          // The first folder group ("Favorites", which holds the Inbox by default).
+          var favorites = document.querySelector('div[role=tree] > div:nth-of-type(1)');
+          if (!favorites) return null;
+          var total = 0;
+          favorites.querySelectorAll('span.screenReaderOnly').forEach(function (s) {
+            if (s.previousSibling) total += imqNumber(s.previousSibling.textContent);
+          });
+          return { direct: total, indirect: false };
+        },
+        protonMail: function () {
+          var best = 0, found = false;
+          document.querySelectorAll('[data-testid="navigation-link:inbox"] [data-testid="navigation-link:unread-count"]')
+            .forEach(function (e) { found = true; best = Math.max(best, imqNumber(e.textContent)); });
+          return found ? { direct: best, indirect: false } : null;
+        },
+        fastmail: function () {
+          return { direct: sum('.v-MailboxSource--inbox .v-MailboxSource-badge'), indirect: false };
+        },
+        // A selector chosen by the user: numbers in the matching elements are added up;
+        // a matching element without a number means "unread" without a count.
+        selector: function (sel) {
+          var els = document.querySelectorAll(sel);
+          if (!els.length) return null;
+          var direct = 0, indirect = false;
+          els.forEach(function (e) {
+            var n = imqNumber(e.textContent || e.getAttribute('aria-label'));
+            if (n) direct += n; else indirect = true;
+          });
+          return { direct: direct, indirect: indirect };
+        }
+      };
+    }
+    """#
+
+    /// Reports the unread count: the service's own counter (or the user's selector) where
+    /// one exists, otherwise, or when it finds nothing, the count in the page title.
+    static func unreadCounter(kind: ServiceKind, selector: String?) -> String {
+        let trimmed = selector?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let settings: [String: String] = ["kind": kind.rawValue, "selector": trimmed]
+        let json = (try? JSONSerialization.data(withJSONObject: settings))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        return unreadCounterTemplate.replacingOccurrences(of: "__IMQ_SETTINGS__", with: json)
+    }
+
+    private static let unreadCounterTemplate = #"""
     (function () {
       if (window.__imqUnread) return;
       window.__imqUnread = true;
       var bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.imq;
       if (!bridge) return;
+      var settings = __IMQ_SETTINGS__;
+    """# + titleParser + domCounters + #"""
+      var counters = imqCounters(document, location);
       var last = null;
-      function parse(title) {
-        var m = title.match(/\((\d+)\+?\)/) || title.match(/(\d+)\s+unread/i);
-        if (m) return { direct: parseInt(m[1], 10) || 0, indirect: false };
-        if (/^\s*[•●*]/.test(title)) return { direct: 0, indirect: true };
-        return { direct: 0, indirect: false };
+      function fromPage() {
+        try {
+          if (settings.selector) return counters.selector(settings.selector);
+          var counter = counters[settings.kind];
+          return counter ? counter() : null;
+        } catch (e) {
+          return null;
+        }
       }
       function check() {
-        var r = parse(document.title || '');
+        var r = imqMerge(fromPage(), imqParseTitle(document.title));
         var key = r.direct + '|' + r.indirect;
         if (key !== last) {
           last = key;

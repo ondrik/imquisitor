@@ -25,12 +25,15 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
     /// A command IMquisitor runs while the service is enabled, e.g. a local program that
     /// serves the service's page (nil = none). See LocalHelpers.
     var helperCommand: String?
+    /// CSS selector of the element(s) that show the unread count, for sites whose title
+    /// has none (nil = the built-in counter of the service type, or the page title).
+    var unreadSelector: String?
 
     init(id: UUID = UUID(), kind: ServiceKind, name: String, url: URL,
          notifications: Bool = true, customUserAgent: String? = nil, zoom: Double? = nil,
          autofill: Bool = true, customIcon: Bool = false,
          enabled: Bool = true, sleepAfterMinutes: Int? = nil, checkWhileAsleepMinutes: Int? = nil,
-         helperCommand: String? = nil) {
+         helperCommand: String? = nil, unreadSelector: String? = nil) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -44,11 +47,12 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         self.sleepAfterMinutes = sleepAfterMinutes
         self.checkWhileAsleepMinutes = checkWhileAsleepMinutes
         self.helperCommand = helperCommand
+        self.unreadSelector = unreadSelector
     }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, name, url, notifications, customUserAgent, zoom, autofill, customIcon, enabled, sleepAfterMinutes,
-             checkWhileAsleepMinutes, helperCommand
+             checkWhileAsleepMinutes, helperCommand, unreadSelector
     }
 
     // Tolerant decoding so that older/newer config files keep loading.
@@ -67,12 +71,54 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         sleepAfterMinutes = try? c.decodeIfPresent(Int.self, forKey: .sleepAfterMinutes)
         checkWhileAsleepMinutes = try? c.decodeIfPresent(Int.self, forKey: .checkWhileAsleepMinutes)
         helperCommand = try? c.decodeIfPresent(String.self, forKey: .helperCommand)
+        unreadSelector = try? c.decodeIfPresent(String.self, forKey: .unreadSelector)
     }
 
     var internalHosts: [String] {
         var hosts = kind.extraInternalHosts
         if let host = url.host?.lowercased() { hosts.append(host) }
         return hosts
+    }
+
+    // MARK: Links
+
+    /// The host belongs to the service: clicked links to it stay in the app.
+    func isInternalHost(_ host: String) -> Bool {
+        let h = host.lowercased()
+        return internalHosts.contains { h == $0 || h.hasSuffix("." + $0) }
+    }
+
+    func isInternal(_ url: URL) -> Bool {
+        guard let host = url.host, !host.isEmpty else { return true }
+        return isInternalHost(host)
+    }
+
+    /// The service's own sign-in hosts (see ServiceKind.authHosts).
+    func isAuthURL(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return kind.authHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    /// Sign-in pages of common account providers ("Sign in with Google/Apple/…"). Any
+    /// service may use them, so they stay in the app (in a popup or in place) instead of
+    /// going to the default browser, where the sign-in could not reach the service.
+    static let identityProviders: [(host: String, pathPrefix: String)] = [
+        ("accounts.google.com", "/"),
+        ("appleid.apple.com", "/"),
+        ("login.microsoftonline.com", "/"),
+        ("login.live.com", "/"),
+        ("login.microsoft.com", "/"),
+        ("github.com", "/login"),
+        ("www.facebook.com", "/dialog/oauth"),
+        ("www.facebook.com", "/login"),
+        ("m.facebook.com", "/dialog/oauth"),
+    ]
+
+    func isSignInURL(_ url: URL) -> Bool {
+        if isAuthURL(url) { return true }
+        guard let host = url.host?.lowercased() else { return false }
+        let path = url.path.isEmpty ? "/" : url.path
+        return Self.identityProviders.contains { host == $0.host && path.hasPrefix($0.pathPrefix) }
     }
 }
 

@@ -19,6 +19,7 @@ struct ServiceEditor: View {
     /// 0 = never.
     @State private var checkWhileAsleep: Int
     @State private var helperCommand: String
+    @State private var unreadSelector: String
     /// Adding starts with the service catalog; the form follows.
     @State private var choosingKind: Bool
     /// User-chosen icon (nil = use the website's icon).
@@ -45,6 +46,7 @@ struct ServiceEditor: View {
         _sleepAfter = State(initialValue: existing?.sleepAfterMinutes ?? 0)
         _checkWhileAsleep = State(initialValue: existing?.checkWhileAsleepMinutes ?? 0)
         _helperCommand = State(initialValue: existing?.helperCommand ?? "")
+        _unreadSelector = State(initialValue: existing?.unreadSelector ?? "")
         _choosingKind = State(initialValue: existing == nil)
         _customImage = State(initialValue: existing.flatMap { $0.customIcon ? Storage.loadCustomIcon($0.id) : nil })
         savedUsername = existing.flatMap { Keychain.username(for: $0.id) }
@@ -177,6 +179,13 @@ struct ServiceEditor: View {
                                       + "when you quit or disable the service.")
                         }
                         TextField("Custom user agent", text: $userAgent, prompt: Text("Empty = Safari (default)"))
+                        TextField("Unread count element", text: $unreadSelector,
+                                  prompt: Text(kind == .custom ? "Optional CSS selector, e.g. .unread-badge"
+                                                               : "Empty = built-in detection"))
+                            .help("For sites that do not show the unread count in their title: a CSS selector of "
+                                  + "the badge(s) with the count. Numbers in all matching elements are added up; "
+                                  + "a matching element without a number shows a dot. Find it with "
+                                  + "right-click → Inspect Element.")
                         LabeledContent("Icon") {
                             HStack(spacing: 10) {
                                 ServiceIcon(name: name, icon: previewIcon)
@@ -258,7 +267,7 @@ struct ServiceEditor: View {
 
     private static let standardCheckChoices = [0, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440]
 
-    private static func checkChoices(including current: Int) -> [Int] {
+    static func checkChoices(including current: Int) -> [Int] {
         standardCheckChoices.contains(current) ? standardCheckChoices
             : (standardCheckChoices + [current]).sorted()
     }
@@ -269,16 +278,21 @@ struct ServiceEditor: View {
             : (standardSleepChoices + [current]).sorted()
     }
 
-    private static func checkLabel(_ minutes: Int) -> String {
+    static func checkLabel(_ minutes: Int) -> String {
         if minutes <= 0 { return "Never" }
         if minutes == 1440 { return "Once a day" }
         return "Every " + sleepLabel(minutes)
     }
 
-    private static func sleepLabel(_ minutes: Int) -> String {
+    static func sleepLabel(_ minutes: Int) -> String {
         if minutes <= 0 { return "Never" }
         if minutes % 60 == 0 { return minutes == 60 ? "1 hour" : "\(minutes / 60) hours" }
         return "\(minutes) minutes"
+    }
+
+    private var savedUnreadSelector: String? {
+        let selector = unreadSelector.trimmingCharacters(in: .whitespacesAndNewlines)
+        return selector.isEmpty ? nil : selector
     }
 
     private var savedHelperCommand: String? {
@@ -301,6 +315,7 @@ struct ServiceEditor: View {
             config.sleepAfterMinutes = sleepAfter > 0 ? sleepAfter : nil
             config.checkWhileAsleepMinutes = sleepAfter > 0 && checkWhileAsleep > 0 ? checkWhileAsleep : nil
             config.helperCommand = savedHelperCommand
+            config.unreadSelector = savedUnreadSelector
             model.update(config)
         } else {
             model.add(ServiceConfig(id: id, kind: kind, name: trimmedName, url: url,
@@ -310,7 +325,8 @@ struct ServiceEditor: View {
                                     sleepAfterMinutes: sleepAfter > 0 ? sleepAfter : nil,
                                     checkWhileAsleepMinutes: sleepAfter > 0 && checkWhileAsleep > 0
                                         ? checkWhileAsleep : nil,
-                                    helperCommand: savedHelperCommand))
+                                    helperCommand: savedHelperCommand,
+                                    unreadSelector: savedUnreadSelector))
         }
         if iconChanged { model.setCustomIcon(customImage, for: id) }
         close()

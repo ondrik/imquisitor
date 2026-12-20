@@ -10,6 +10,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var icons: [UUID: NSImage] = [:]
     /// Services unloaded after inactivity (see ServiceConfig.sleepAfterMinutes); selecting one wakes it.
     @Published private(set) var asleep: Set<UUID> = []
+    /// Services whose page hangs or keeps crashing (see checkHealth).
+    @Published private(set) var trouble: [UUID: ServiceTrouble] = [:]
+    /// Memory of each loaded service's page process, in bytes (see refreshMemory).
+    @Published private(set) var memory: [UUID: UInt64] = [:]
     @Published var editorRequest: EditorRequest?
     /// The Settings page is shown in the content area, like a tab.
     @Published var showingSettings = false
@@ -25,6 +29,10 @@ final class AppModel: ObservableObject {
             updateDockBadge()
         }
     }
+    /// An icon in the menu bar with the total unread count and a menu of the services.
+    @Published var showMenuBarIcon: Bool {
+        didSet { UserDefaults.standard.set(showMenuBarIcon, forKey: Keys.showMenuBarIcon) }
+    }
 
     /// Restarts into a newer version installed over this one (e.g. by Homebrew).
     let updates = UpdateWatcher()
@@ -32,6 +40,18 @@ final class AppModel: ObservableObject {
     let find = FindController()
     /// Local programs some services run with ("Run with IMquisitor").
     let helpers = LocalHelpers()
+    /// System-wide shortcut that shows or hides IMquisitor (see globalShortcut).
+    let hotKey = GlobalHotKey()
+
+    /// The system-wide show/hide shortcut (nil = none).
+    @Published var globalShortcut: HotKeyShortcut? {
+        didSet {
+            HotKeyShortcut.save(globalShortcut)
+            applyGlobalShortcut()
+        }
+    }
+    /// Why the shortcut could not be set, shown in Settings.
+    @Published private(set) var globalShortcutError: String?
 
     /// Set by the app delegate; brings the main window to the front.
     var showWindow: (() -> Void)?
@@ -52,6 +72,7 @@ final class AppModel: ObservableObject {
         static let doNotDisturb = "doNotDisturb"
         static let notificationSound = "notificationSound"
         static let showDockBadge = "showDockBadge"
+        static let showMenuBarIcon = "showMenuBarIcon"
     }
 
     init() {
@@ -60,6 +81,8 @@ final class AppModel: ObservableObject {
         doNotDisturb = UserDefaults.standard.bool(forKey: Keys.doNotDisturb)
         notificationSound = UserDefaults.standard.object(forKey: Keys.notificationSound) as? Bool ?? true
         showDockBadge = UserDefaults.standard.object(forKey: Keys.showDockBadge) as? Bool ?? true
+        showMenuBarIcon = UserDefaults.standard.object(forKey: Keys.showMenuBarIcon) as? Bool ?? true
+        globalShortcut = HotKeyShortcut.load()
         let saved = UserDefaults.standard.string(forKey: Keys.selected).flatMap(UUID.init(uuidString:))
         selectedID = loaded.first(where: { $0.id == saved })?.id ?? loaded.first?.id
         for service in loaded {
@@ -67,6 +90,22 @@ final class AppModel: ObservableObject {
             if let icon { icons[service.id] = icon }
         }
         find.model = self
+        // While the Mac sleeps, pages cannot answer: start the hang checks afresh.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resetHealthChecks() }
+        }
+    }
+
+    /// Registers the system-wide shortcut with macOS.
+    func applyGlobalShortcut() {
+        if hotKey.register(globalShortcut) {
+            globalShortcutError = nil
+        } else if let shortcut = globalShortcut {
+            globalShortcutError = shortcut.isUsable
+                ? "\(shortcut.display) is already used by another app. Choose another one."
+                : "Use at least one of ⌘, ⌃ or ⌥."
+        }
     }
 
     // MARK: Sessions
@@ -77,7 +116,11 @@ final class AppModel: ObservableObject {
         for service in services { _ = session(for: service.id) }
         sleepTimer?.invalidate()
         let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sleepIdleServices() }
+            MainActor.assumeIsolated {
+                self?.sleepIdleServices()
+                self?.checkHealth()
+                self?.refreshMemory()
+            }
         }
         timer.tolerance = 10
         RunLoop.main.add(timer, forMode: .common)
@@ -131,8 +174,86 @@ final class AppModel: ObservableObject {
         peeking[id] = nil
         lastPeek[id] = Date()
         sessions.removeValue(forKey: id)?.teardown()
+        trouble[id] = nil
+        memory[id] = nil
         // The last known unread badge stays, so you still see that something was waiting.
     }
+
+    // MARK: Health (hung or crashing pages)
+
+    /// Asks every loaded page whether it still answers. A page that does not is marked
+    /// (banner and sidebar icon); in the background it is restarted after two minutes.
+    private func checkHealth() {
+        // A modal alert blocks the answers: try again later.
+        guard NSApp.modalWindow == nil else {
+            resetHealthChecks()
+            return
+        }
+        for (id, session) in sessions {
+            let silence = session.checkResponsive()
+            let visible = NSApp.isActive && id == selectedID
+            switch HangPolicy.action(silence: silence, visible: visible) {
+            case .none:
+                break
+            case .mark:
+                if trouble[id] == nil {
+                    NSLog("IMquisitor: \(session.config.kind.rawValue) has not answered for \(Int(silence)) s")
+                    setTrouble(.notResponding, for: id)
+                }
+            case .restart:
+                NSLog("IMquisitor: \(session.config.kind.rawValue) has not answered for \(Int(silence)) s, restarting it")
+                restartSession(id)
+            }
+        }
+    }
+
+    private func resetHealthChecks() {
+        for session in sessions.values { session.resetResponsiveCheck() }
+    }
+
+    func setTrouble(_ value: ServiceTrouble?, for id: UUID) {
+        guard trouble[id] != value else { return }
+        trouble[id] = value
+    }
+
+    /// The page answered a check: it is fine again (a crash loop stays until restarted).
+    func serviceResponded(_ id: UUID) {
+        if trouble[id] == .notResponding { trouble[id] = nil }
+    }
+
+    /// Replaces the service's web view (and its process) with a fresh one. Unlike a reload,
+    /// this also works when the page hangs. The login is kept.
+    func restartSession(_ id: UUID) {
+        guard let old = sessions.removeValue(forKey: id) else { return }
+        old.teardown()
+        old.killProcess()
+        trouble[id] = nil
+        memory[id] = nil
+        _ = session(for: id)
+    }
+
+    /// Reloads every loaded service (View → Reload All Services).
+    func reloadAll() {
+        for id in Array(sessions.keys) {
+            if trouble[id] != nil { restartSession(id) } else { sessions[id]?.reload() }
+        }
+    }
+
+    // MARK: Memory
+
+    /// Reads the memory of every loaded service's page process.
+    func refreshMemory() {
+        var result: [UUID: UInt64] = [:]
+        for (id, session) in sessions {
+            if let pid = session.processID, let bytes = ProcessMemory.footprint(of: pid) {
+                result[id] = bytes
+            }
+        }
+        if result != memory { memory = result }
+    }
+
+    /// Memory of all loaded services together.
+    var totalMemory: UInt64 { memory.values.reduce(0, +) }
 
     /// Loads a sleeping service for a short while in the background, so that its page
     /// updates the unread badge (and may notify), then it goes back to sleep.
@@ -244,6 +365,8 @@ final class AppModel: ObservableObject {
         } else {
             sessions.removeValue(forKey: config.id)?.teardown()
             unread[config.id] = nil
+            trouble[config.id] = nil
+            memory[config.id] = nil
             updateDockBadge()
         }
     }
@@ -303,6 +426,8 @@ final class AppModel: ObservableObject {
         peeking[id] = nil
         lastPeek[id] = nil
         unread[id] = nil
+        trouble[id] = nil
+        memory[id] = nil
         icons[id] = nil
         Storage.deleteIcon(id)
         Keychain.delete(id)
@@ -418,20 +543,20 @@ final class AppModel: ObservableObject {
         alert.runModal()
     }
 
-    private func updateDockBadge() {
-        guard showDockBadge else {
-            NSApp.dockTile.badgeLabel = nil
-            return
-        }
-        let values = services.compactMap { unread[$0.id] }
+    /// The total over all services as a badge: "12", "99+", "•" (unread without a count) or nil.
+    nonisolated static func badgeText(for values: [Unread]) -> String? {
         let total = values.reduce(0) { $0 + $1.direct }
-        if total > 0 {
-            NSApp.dockTile.badgeLabel = total > 99 ? "99+" : "\(total)"
-        } else if values.contains(where: { $0.indirect }) {
-            NSApp.dockTile.badgeLabel = "•"
-        } else {
-            NSApp.dockTile.badgeLabel = nil
-        }
+        if total > 0 { return total > 99 ? "99+" : "\(total)" }
+        return values.contains(where: { $0.indirect }) ? "•" : nil
+    }
+
+    /// Badge text over the enabled services.
+    var totalBadgeText: String? {
+        Self.badgeText(for: services.filter(\.enabled).compactMap { unread[$0.id] })
+    }
+
+    private func updateDockBadge() {
+        NSApp.dockTile.badgeLabel = showDockBadge ? totalBadgeText : nil
     }
 
     func postNotification(serviceID: UUID, notificationID: String,

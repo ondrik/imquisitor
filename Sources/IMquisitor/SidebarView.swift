@@ -20,6 +20,8 @@ struct SidebarView: View {
                                       unread: model.unread[service.id] ?? Unread(),
                                       selected: model.selectedID == service.id && !model.showingSettings,
                                       asleep: model.asleep.contains(service.id),
+                                      trouble: model.trouble[service.id],
+                                      memory: model.memory[service.id],
                                       model: model)
                     }
                     AddServiceButton(model: model)
@@ -142,6 +144,9 @@ private struct ServiceButton: View {
     let unread: Unread
     let selected: Bool
     let asleep: Bool
+    let trouble: ServiceTrouble?
+    /// Memory of the page's process in bytes (nil = not loaded or unknown).
+    let memory: UInt64?
     let model: AppModel
 
     @State private var hovering = false
@@ -165,7 +170,14 @@ private struct ServiceButton: View {
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    if service.enabled && asleep {
+                    if service.enabled && trouble != nil {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.yellow)
+                            .padding(2)
+                            .background(Circle().fill(Color(nsColor: .underPageBackgroundColor)))
+                            .offset(x: 6, y: 5)
+                    } else if service.enabled && asleep {
                         Image(systemName: "moon.zzz.fill")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(.secondary)
@@ -224,10 +236,16 @@ private struct ServiceButton: View {
         }
         .animation(.easeOut(duration: 0.12), value: selected)
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .help((index < 9 ? "\(service.name)  (⌘\(index + 1))" : service.name)
-              + (!service.enabled ? " (disabled)" : asleep ? " (asleep: click to load)" : ""))
+        .help(helpText)
         .contextMenu {
+            if let memory {
+                Text("Memory: \(ProcessMemory.format(memory))")
+                Divider()
+            }
             if service.enabled && !asleep {
+                if trouble != nil {
+                    Button("Restart") { model.restartSession(service.id) }
+                }
                 Button("Reload") { model.reload(service.id) }
                 Button("Go to Start Page") { model.goHome(service.id) }
                 if model.selectedID != service.id {
@@ -249,6 +267,23 @@ private struct ServiceButton: View {
             Divider()
             Button("Remove…", role: .destructive) { model.confirmRemove(service.id) }
         }
+    }
+}
+
+extension ServiceButton {
+    fileprivate var helpText: String {
+        var text = index < 9 ? "\(service.name)  (⌘\(index + 1))" : service.name
+        if !service.enabled {
+            text += " (disabled)"
+        } else if trouble == .notResponding {
+            text += " (not responding)"
+        } else if trouble == .crashing {
+            text += " (keeps crashing)"
+        } else if asleep {
+            text += " (asleep: click to load)"
+        }
+        if let memory { text += "\n\(ProcessMemory.format(memory)) of memory" }
+        return text
     }
 }
 
