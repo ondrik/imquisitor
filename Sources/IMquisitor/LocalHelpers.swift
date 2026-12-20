@@ -221,32 +221,55 @@ final class LocalHelpers {
         return UInt16(exactly: url.port ?? (url.scheme == "https" ? 443 : 80))
     }
 
-    /// Whether something accepts TCP connections on 127.0.0.1:port.
+    /// Whether something accepts TCP connections on the loopback port, over IPv4 (127.0.0.1)
+    /// or IPv6 (::1). A "localhost" helper may listen on only one of them (Node, for example,
+    /// often binds only ::1 on macOS).
     static func portAnswers(_ port: UInt16, _ done: @escaping @MainActor (Bool) -> Void) {
         guard let nwPort = NWEndpoint.Port(rawValue: port) else {
             DispatchQueue.main.async { MainActor.assumeIsolated { done(false) } }
             return
         }
-        let connection = NWConnection(host: "127.0.0.1", port: nwPort, using: .tcp)
+        let hosts: [NWEndpoint.Host] = ["127.0.0.1", "::1"]
+        let connections = hosts.map { NWConnection(host: $0, port: nwPort, using: .tcp) }
         var finished = false
-        let finish: (Bool) -> Void = { ok in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard !finished else { return }
-                    finished = true
-                    connection.cancel()
-                    done(ok)
+        var failed = 0
+        // Called on the main queue: true as soon as one answers, false once all failed.
+        let report: @MainActor (Bool) -> Void = { ok in
+            guard !finished else { return }
+            if !ok {
+                failed += 1
+                if failed < connections.count { return }
+            }
+            finished = true
+            connections.forEach { $0.cancel() }
+            done(ok)
+        }
+        for connection in connections {
+            var reported = false
+            connection.stateUpdateHandler = { state in
+                let result: Bool
+                switch state {
+                case .ready: result = true
+                case .failed, .waiting: result = false
+                default: return
+                }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard !reported else { return }
+                        reported = true
+                        report(result)
+                    }
                 }
             }
+            connection.start(queue: .global(qos: .utility))
         }
-        connection.stateUpdateHandler = { state in
-            switch state {
-            case .ready: finish(true)
-            case .failed, .waiting: finish(false)
-            default: break
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            MainActor.assumeIsolated {
+                guard !finished else { return }
+                finished = true
+                connections.forEach { $0.cancel() }
+                done(false)
             }
         }
-        connection.start(queue: .global(qos: .utility))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { finish(false) }
     }
 }

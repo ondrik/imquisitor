@@ -179,6 +179,12 @@ final class WebKitRegressionTests: XCTestCase {
         XCTAssertEqual(portAnswers(port), true)
     }
 
+    func testPortCheck_nothingListeningIsReportedAsDown() throws {
+        let (fd, port) = try listenOnLoopback(ipv6: false)
+        Darwin.close(fd) // the port is free again
+        XCTAssertEqual(portAnswers(port), false)
+    }
+
     /// Node's listen(port, 'localhost') on macOS listens on ::1 only.
     func testPortCheck_helperOnIPv6LoopbackOnlyAnswers() throws {
         let (fd, port) = try listenOnLoopback(ipv6: true)
@@ -186,9 +192,7 @@ final class WebKitRegressionTests: XCTestCase {
         // A "localhost" URL is treated as a helper URL, so this probe decides whether it is ready.
         XCTAssertEqual(LocalHelpers.loopbackPort(URL(string: "http://localhost:\(port)/")!), port)
         let answer = portAnswers(port)
-        XCTExpectFailure(knownBug(4)) {
-            XCTAssertEqual(answer, true, "a helper listening on [::1]:\(port) is reported as not answering")
-        }
+        XCTAssertEqual(answer, true, "a helper listening on [::1]:\(port) is reported as not answering")
     }
 
     // MARK: Real ServiceSession in WebKit
