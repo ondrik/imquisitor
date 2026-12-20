@@ -545,7 +545,8 @@ final class AppModel: ObservableObject {
 
     /// The total over all services as a badge: "12", "99+", "•" (unread without a count) or nil.
     nonisolated static func badgeText(for values: [Unread]) -> String? {
-        let total = values.reduce(0) { $0 + $1.direct }
+        // Saturating: counts come from pages, and an overflowing sum would trap.
+        let total = values.reduce(0) { min($0 + min(max($1.direct, 0), Unread.maxCount), 100) }
         if total > 0 { return total > 99 ? "99+" : "\(total)" }
         return values.contains(where: { $0.indirect }) ? "•" : nil
     }

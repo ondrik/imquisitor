@@ -31,6 +31,14 @@ final class UnreadScriptTests: XCTestCase {
         XCTAssertEqual(try title("4 unread - Chat"), Unread(direct: 4))
     }
 
+    // Issue #1: long numbers in a title are not unread counts.
+    func testTitleIgnoresHugeNumbers() throws {
+        XCTAssertEqual(try title("Order (99999999999999999999) - Shop"), Unread())
+        XCTAssertEqual(try title("Ticket [123456]"), Unread())
+        XCTAssertEqual(try title("123456 unread"), Unread())
+        XCTAssertEqual(try title("(12345) Inbox"), Unread(direct: 12345))
+    }
+
     func testTitleDots() throws {
         XCTAssertEqual(try title("• Discord"), Unread(indirect: true))
         XCTAssertEqual(try title("* Town Square - Mattermost"), Unread(indirect: true))

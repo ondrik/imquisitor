@@ -329,7 +329,7 @@ extension ServiceSession: WKScriptMessageHandler {
         }
         switch type {
         case "unread":
-            let direct = (payload["direct"] as? NSNumber)?.intValue ?? 0
+            let direct = Unread.count(fromPage: payload["direct"])
             let indirect = (payload["indirect"] as? NSNumber)?.boolValue ?? false
             model?.setUnread(Unread(direct: direct, indirect: indirect), for: config.id)
         case "notification":

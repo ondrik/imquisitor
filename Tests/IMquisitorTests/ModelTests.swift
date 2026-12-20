@@ -36,6 +36,55 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(AppModel.badgeText(for: [Unread(indirect: true)]), "•")
         XCTAssertEqual(AppModel.badgeText(for: [Unread(direct: 60), Unread(direct: 60)]), "99+")
     }
+
+    // Issue #1: counts from pages are clamped, and the sum can't overflow.
+    func testBadgeTextSaturates() {
+        XCTAssertEqual(AppModel.badgeText(for: [Unread(direct: .max), Unread(direct: 1)]), "99+")
+        XCTAssertEqual(AppModel.badgeText(for: [Unread(direct: .min), Unread(direct: 2)]), "2")
+    }
+
+    func testCountFromPage() {
+        XCTAssertEqual(Unread.count(fromPage: NSNumber(value: 7)), 7)
+        XCTAssertEqual(Unread.count(fromPage: NSNumber(value: 1e20)), Unread.maxCount)
+        XCTAssertEqual(Unread.count(fromPage: NSNumber(value: -5)), 0)
+        XCTAssertEqual(Unread.count(fromPage: NSNumber(value: Double.nan)), 0)
+        XCTAssertEqual(Unread.count(fromPage: NSNumber(value: Double.infinity)), 0)
+        XCTAssertEqual(Unread.count(fromPage: "12"), 0)
+        XCTAssertEqual(Unread.count(fromPage: nil), 0)
+    }
+
+    // Issue #2: one unreadable entry doesn't discard the others, and the file is kept.
+    func testLoadServicesSkipsUnreadableEntries() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("services.json")
+        let json = """
+        [{"id":"0F6A5E0C-3C3B-4F5B-9E36-2B1D9A3F7E11","name":"Good","url":"https://chat.example.com"},
+         {"id":"0F6A5E0C-3C3B-4F5B-9E36-2B1D9A3F7E12","url":"https://broken.example.com"},
+         {"id":"0F6A5E0C-3C3B-4F5B-9E36-2B1D9A3F7E13","name":"Also good","url":"https://x.example"}]
+        """
+        try Data(json.utf8).write(to: file)
+        XCTAssertEqual(Storage.loadServices(from: file).map(\.name), ["Good", "Also good"])
+        let copy = file.appendingPathExtension("broken")
+        XCTAssertEqual(try Data(contentsOf: copy), Data(json.utf8))
+    }
+
+    func testLoadServicesKeepsACopyOfAnUnreadableFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("services.json")
+        try Data("{not json".utf8).write(to: file)
+        XCTAssertEqual(Storage.loadServices(from: file), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.appendingPathExtension("broken").path))
+    }
+
+    func testLoadServicesWithoutAFile() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertEqual(Storage.loadServices(from: file), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.appendingPathExtension("broken").path))
+    }
 }
 
 final class LinkTests: XCTestCase {
