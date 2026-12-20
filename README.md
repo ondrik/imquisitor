@@ -169,6 +169,9 @@ require an app bundle.
 
 ## Code map
 
+For development notes (building without a Mac, releasing, how the parts fit together), see
+[AGENTS.md](AGENTS.md).
+
 | File | What it does |
 |---|---|
 | `ServiceKind.swift` | Built-in catalog: default URLs, hosts treated as "inside" the service |
