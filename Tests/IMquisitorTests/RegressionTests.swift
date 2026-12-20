@@ -61,13 +61,12 @@ final class RegressionTests: XCTestCase {
         let notes = "- **Restart**:\n  - in the background;\n  - while you're using it, instead.\n\n"
             + "  Automatic restarting can be turned off.\n\nThe first upgrade."
         let blocks = ReleaseNotesMarkdown.blocks(notes)
-        XCTExpectFailure(knownBug(5)) {
-            XCTAssertTrue(blocks.contains(.bullet(level: 1, text: "while you're using it, instead.")),
-                          "blocks: \(blocks)")
-            XCTAssertFalse(blocks.contains(.bullet(level: 1,
-                                                   text: "while you're using it, instead. Automatic restarting can be turned off.")),
-                           "blocks: \(blocks)")
-        }
+        XCTAssertTrue(blocks.contains(.bullet(level: 1, text: "while you're using it, instead.")),
+                      "blocks: \(blocks)")
+        XCTAssertFalse(blocks.contains(.bullet(level: 1,
+                                               text: "while you're using it, instead. Automatic restarting can be turned off.")),
+                       "blocks: \(blocks)")
+        XCTAssertTrue(blocks.contains(.paragraph("Automatic restarting can be turned off.")), "blocks: \(blocks)")
     }
 
     func testAutolink_trailingPeriodIsNotPartOfTheLink() {
