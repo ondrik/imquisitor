@@ -313,7 +313,7 @@ final class WebKitRegressionTests: XCTestCase {
                       "no \(file.path)")
     }
 
-    /// PopupController has no response-policy or download delegate methods.
+    /// #9: popups download attachments like the main page.
     func testDownload_attachmentOpenedInPopupIsDownloaded() throws {
         let name = "imq-regression-popup-\(UUID().uuidString).zip"
         let file = downloadsFile(name)
@@ -332,8 +332,6 @@ final class WebKitRegressionTests: XCTestCase {
             throw XCTSkip("the popup never requested the file; requests \(server.paths())")
         }
         let saved = spin(timeout: 15, until: { FileManager.default.fileExists(atPath: file.path) })
-        XCTExpectFailure(knownBug(9)) {
-            XCTAssertTrue(saved, "the attachment opened in a popup was not saved to \(file.path)")
-        }
+        XCTAssertTrue(saved, "the attachment opened in a popup was not saved to \(file.path)")
     }
 }
