@@ -235,7 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let windowMenu = NSMenu(title: "Window")
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        addItem(to: windowMenu, "Close", #selector(closeWindow(_:)), "w")
         windowMenu.addItem(.separator())
         addItem(to: windowMenu, "IMquisitor", #selector(showMainWindow(_:)), "")
         addSubmenu(windowMenu, to: main)
@@ -338,6 +338,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func nextUnread(_ sender: Any?) { model.selectNextUnread() }
     @objc private func fillLogin(_ sender: Any?) { model.fillLogin() }
     @objc private func toggleDoNotDisturb(_ sender: Any?) { model.doNotDisturb.toggle() }
+
+    /// ⌘W closes Settings, sign-in popups and other windows, but does nothing in
+    /// the main window: hiding it there made IMquisitor look gone. The window's
+    /// close button still hides it, and ⌘H hides the app.
+    @objc private func closeWindow(_ sender: Any?) {
+        guard let key = NSApp.keyWindow, key !== window else { return }
+        key.performClose(sender)
+    }
 }
 
 extension AppDelegate: NSWindowDelegate {
