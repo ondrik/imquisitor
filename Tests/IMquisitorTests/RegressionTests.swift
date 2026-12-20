@@ -33,30 +33,25 @@ final class RegressionTests: XCTestCase {
         let direct = result?.objectForKeyedSubscript("direct").toDouble() ?? 0
         // The same conversion ServiceSession's "unread" handler applies to payload["direct"].
         let asInt = NSNumber(value: direct).intValue
-        XCTExpectFailure(knownBug(1)) {
-            XCTAssertLessThanOrEqual(direct, 99_999,
-                                     "imqParseTitle returned \(direct); ServiceSession would store \(asInt)")
-        }
+        XCTAssertLessThanOrEqual(direct, 99_999,
+                                 "imqParseTitle returned \(direct); ServiceSession would store \(asInt)")
     }
 
     // MARK: services.json with one bad entry (#2)
 
     func testLoadServices_oneBadEntryKeepsTheOthers() throws {
-        let file = Storage.servicesFile
-        if FileManager.default.fileExists(atPath: file.path) {
-            throw XCTSkip("\(file.path) exists; not touching a real configuration")
-        }
-        defer { try? FileManager.default.removeItem(at: file) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("services.json")
         // The second entry has no "name".
         let json = """
         [{"id":"0F6A5E0C-3C3B-4F5B-9E36-2B1D9A3F7E11","name":"Good","url":"https://chat.example.com"},
          {"id":"0F6A5E0C-3C3B-4F5B-9E36-2B1D9A3F7E12","url":"https://broken.example.com"}]
         """
         try Data(json.utf8).write(to: file)
-        let loaded = Storage.loadServices()
-        XCTExpectFailure(knownBug(2)) {
-            XCTAssertEqual(loaded.map(\.name), ["Good"], "one bad entry dropped the whole list")
-        }
+        let loaded = Storage.loadServices(from: file)
+        XCTAssertEqual(loaded.map(\.name), ["Good"], "one bad entry dropped the whole list")
     }
 
     // MARK: Release notes (#5, #6)
@@ -262,10 +257,8 @@ final class BadgeOverflowRegressionTests: XCTestCase {
         if !finished && !crashed {
             throw XCTSkip("child did not run the test: status \(process.terminationStatus)\n\(output.suffix(2000))")
         }
-        XCTExpectFailure(knownBug(1)) {
-            XCTAssertTrue(finished,
-                          "badgeText([Int.max, 1]) crashed the process: reason \(process.terminationReason.rawValue), "
-                          + "status \(process.terminationStatus)\n\(output.suffix(2000))")
-        }
+        XCTAssertTrue(finished,
+                      "badgeText([Int.max, 1]) crashed the process: reason \(process.terminationReason.rawValue), "
+                      + "status \(process.terminationStatus)\n\(output.suffix(2000))")
     }
 }
