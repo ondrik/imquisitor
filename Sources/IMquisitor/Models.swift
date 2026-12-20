@@ -147,6 +147,38 @@ struct Unread: Equatable {
     }
 }
 
+/// The fields the service editor changes. Saving applies them to the service as it is
+/// *now*, so changes made elsewhere while the editor was open (custom icon, zoom, enabled
+/// from the sidebar menu) are kept.
+struct ServiceEdits: Equatable {
+    var name: String
+    var url: URL
+    var notifications: Bool
+    var customUserAgent: String?
+    var autofill: Bool
+    /// nil = the editor's switch wasn't touched; keep the current value.
+    var enabled: Bool?
+    var sleepAfterMinutes: Int?
+    var checkWhileAsleepMinutes: Int?
+    var helperCommand: String?
+    var unreadSelector: String?
+
+    func applied(to current: ServiceConfig) -> ServiceConfig {
+        var config = current
+        config.name = name
+        config.url = url
+        config.notifications = notifications
+        config.customUserAgent = customUserAgent
+        config.autofill = autofill
+        if let enabled { config.enabled = enabled }
+        config.sleepAfterMinutes = sleepAfterMinutes
+        config.checkWhileAsleepMinutes = checkWhileAsleepMinutes
+        config.helperCommand = helperCommand
+        config.unreadSelector = unreadSelector
+        return config
+    }
+}
+
 struct EditorRequest: Identifiable {
     let id = UUID()
     let existing: ServiceConfig?
