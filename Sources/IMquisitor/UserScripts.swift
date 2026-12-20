@@ -1,3 +1,5 @@
+import Foundation
+
 /// JavaScript injected into every service page. Messages go to Swift through
 /// `window.webkit.messageHandlers.imq` (see ServiceSession).
 enum UserScripts {
