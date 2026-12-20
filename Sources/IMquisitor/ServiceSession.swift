@@ -406,17 +406,18 @@ extension ServiceSession: WKNavigationDelegate {
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        guard navigationResponse.isForMainFrame else {
-            decisionHandler(.allow)
-            return
-        }
+        decisionHandler(Self.policy(for: navigationResponse))
+    }
+
+    /// Attachments and content WebKit can't show are downloaded (used for popups too).
+    static func policy(for navigationResponse: WKNavigationResponse) -> WKNavigationResponsePolicy {
+        guard navigationResponse.isForMainFrame else { return .allow }
         if let http = navigationResponse.response as? HTTPURLResponse,
            let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
            disposition.lowercased().hasPrefix("attachment") {
-            decisionHandler(.download)
-            return
+            return .download
         }
-        decisionHandler(navigationResponse.canShowMIMEType ? .allow : .download)
+        return navigationResponse.canShowMIMEType ? .allow : .download
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
