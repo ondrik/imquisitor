@@ -305,18 +305,16 @@ struct ServiceEditor: View {
         let agent = userAgent.trimmingCharacters(in: .whitespacesAndNewlines)
         let id = request.existing?.id ?? UUID()
         guard saveLogin(for: id) else { return }
-        if var config = request.existing {
-            config.name = trimmedName
-            config.url = url
-            config.notifications = notifications
-            config.customUserAgent = agent.isEmpty ? nil : agent
-            config.autofill = autofill
-            config.enabled = enabled
-            config.sleepAfterMinutes = sleepAfter > 0 ? sleepAfter : nil
-            config.checkWhileAsleepMinutes = sleepAfter > 0 && checkWhileAsleep > 0 ? checkWhileAsleep : nil
-            config.helperCommand = savedHelperCommand
-            config.unreadSelector = savedUnreadSelector
-            model.update(config)
+        if let existing = request.existing {
+            let edits = ServiceEdits(
+                name: trimmedName, url: url, notifications: notifications,
+                customUserAgent: agent.isEmpty ? nil : agent, autofill: autofill,
+                enabled: enabled != existing.enabled ? enabled : nil,
+                sleepAfterMinutes: sleepAfter > 0 ? sleepAfter : nil,
+                checkWhileAsleepMinutes: sleepAfter > 0 && checkWhileAsleep > 0 ? checkWhileAsleep : nil,
+                helperCommand: savedHelperCommand, unreadSelector: savedUnreadSelector)
+            // Start from the service as it is now, not as it was when the editor opened.
+            if let current = model.service(existing.id) { model.update(edits.applied(to: current)) }
         } else {
             model.add(ServiceConfig(id: id, kind: kind, name: trimmedName, url: url,
                                     notifications: notifications,
