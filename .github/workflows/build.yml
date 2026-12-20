@@ -27,7 +27,7 @@ jobs:
           {
             echo "### Known bugs (expected test failures)"
             echo
-            grep -o "known bug #[0-9]*: [^ ]*" test.log | sort -t'#' -k2 -n -u | sed 's/^/- /' || echo "none"
+            grep -o "known bug #[0-9]*: [^ )]*" test.log | sort -t'#' -k2 -n -u | sed 's/^/- /' || echo "none"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build app (universal)
