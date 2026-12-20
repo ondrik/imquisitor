@@ -119,6 +119,14 @@ final class ServiceSession: NSObject {
         webView.load(URLRequest(url: config.url))
     }
 
+    /// A call is running: the page or one of its popups uses the microphone or camera
+    /// (also while muted: the capture state is then .muted, not .none).
+    var isInCall: Bool {
+        ([webView] + popups.map(\.webView)).contains {
+            $0.microphoneCaptureState != .none || $0.cameraCaptureState != .none
+        }
+    }
+
     func teardown() {
         for popup in popups { popup.close() }
         popups.removeAll()
