@@ -150,4 +150,14 @@ final class CatalogTests: XCTestCase {
             if let url = kind.catalogIconURL { XCTAssertEqual(url.scheme, "https", kind.rawValue) }
         }
     }
+
+    // Issue #8: third-party iframes may not post notifications as the service.
+    func testNotificationFrames() {
+        let gmail = ServiceConfig(kind: .custom, name: "Mail", url: URL(string: "https://mail.example.com/")!)
+        XCTAssertTrue(gmail.acceptsNotification(fromMainFrame: true, host: "mail.example.com"))
+        XCTAssertTrue(gmail.acceptsNotification(fromMainFrame: true, host: ""))
+        XCTAssertTrue(gmail.acceptsNotification(fromMainFrame: false, host: "chat.mail.example.com"))
+        XCTAssertFalse(gmail.acceptsNotification(fromMainFrame: false, host: "ads.example.net"))
+        XCTAssertFalse(gmail.acceptsNotification(fromMainFrame: false, host: ""))
+    }
 }
