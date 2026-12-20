@@ -127,6 +127,18 @@ struct Unread: Equatable {
     var direct = 0
     /// Something unread, but without a count (e.g. a "•" in the title).
     var indirect = false
+
+    /// The largest count taken from a page. Anything above is shown as "99+" anyway.
+    static let maxCount = 9_999
+
+    /// A count posted by a page: any JSON number (or garbage), clamped to 0...maxCount.
+    /// Pages and their iframes can post anything, e.g. 1e20 from a title "(99999999999999999999)".
+    static func count(fromPage value: Any?) -> Int {
+        guard let number = value as? NSNumber else { return 0 }
+        let raw = number.doubleValue
+        guard raw.isFinite, raw > 0 else { return 0 }
+        return Int(min(raw, Double(maxCount)))
+    }
 }
 
 struct EditorRequest: Identifiable {
@@ -151,12 +163,52 @@ enum Storage {
     }
 
     static func loadServices() -> [ServiceConfig] {
-        guard let data = try? Data(contentsOf: servicesFile) else { return [] }
+        loadServices(from: servicesFile)
+    }
+
+    /// Loads the service list. An entry that can't be read (e.g. written by a newer version, or
+    /// edited by hand) is skipped instead of discarding the whole list. If anything was skipped,
+    /// or the file isn't a list at all, the file is first copied to `services.json.broken`, so
+    /// the next save can't destroy the only copy.
+    static func loadServices(from file: URL) -> [ServiceConfig] {
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        let entries: [LossyService]
         do {
-            return try JSONDecoder().decode([ServiceConfig].self, from: data)
+            entries = try JSONDecoder().decode([LossyService].self, from: data)
         } catch {
-            NSLog("IMquisitor: cannot parse \(servicesFile.path): \(error)")
+            NSLog("IMquisitor: cannot parse \(file.path): \(error)")
+            keepBrokenCopy(of: file)
             return []
+        }
+        let services = entries.compactMap(\.value)
+        if services.count < entries.count {
+            NSLog("IMquisitor: skipped \(entries.count - services.count) unreadable service(s) in \(file.path)")
+            keepBrokenCopy(of: file)
+        }
+        return services
+    }
+
+    /// One element of services.json; `value` is nil if it can't be decoded.
+    private struct LossyService: Decodable {
+        let value: ServiceConfig?
+        init(from decoder: Decoder) throws {
+            do {
+                value = try ServiceConfig(from: decoder)
+            } catch {
+                NSLog("IMquisitor: unreadable service entry: \(error)")
+                value = nil
+            }
+        }
+    }
+
+    private static func keepBrokenCopy(of file: URL) {
+        let copy = file.appendingPathExtension("broken")
+        try? FileManager.default.removeItem(at: copy)
+        do {
+            try FileManager.default.copyItem(at: file, to: copy)
+            NSLog("IMquisitor: kept a copy of the unreadable file as \(copy.path)")
+        } catch {
+            NSLog("IMquisitor: cannot copy \(file.path): \(error)")
         }
     }
 

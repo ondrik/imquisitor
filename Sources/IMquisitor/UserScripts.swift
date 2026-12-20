@@ -96,14 +96,14 @@ enum UserScripts {
     static let titleParser = #"""
     function imqParseTitle(title) {
       title = String(title || '');
-      var m = title.match(/\((\d+)\+?\)/) || title.match(/\[(\d+)\+?\]/) || title.match(/(\d+)\s+unread/i);
+      var m = title.match(/\((\d{1,5})\+?\)/) || title.match(/\[(\d{1,5})\+?\]/) || title.match(/(?<!\d)(\d{1,5})\s+unread/i);
       if (m) return { direct: parseInt(m[1], 10) || 0, indirect: false };
       if (/^\s*[•●*]/.test(title) || /^\s*\(\s*[•●*]\s*\)/.test(title)) return { direct: 0, indirect: true };
       return { direct: 0, indirect: false };
     }
     function imqNumber(text) {
       var m = String(text || '').replace(/[\s,. ]/g, '').match(/\d+/);
-      return m ? parseInt(m[0], 10) : 0;
+      return m ? Math.min(parseInt(m[0], 10), 99999) : 0;
     }
     function imqMerge(dom, title) {
       if (!dom) return title;
