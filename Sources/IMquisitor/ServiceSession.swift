@@ -337,6 +337,11 @@ extension ServiceSession: WKScriptMessageHandler {
             let indirect = (payload["indirect"] as? NSNumber)?.boolValue ?? false
             model?.setUnread(Unread(direct: direct, indirect: indirect), for: config.id)
         case "notification":
+            // Only the service's own page (and its own iframes); not popups, whose frames the
+            // click handler couldn't reach, and not third-party iframes.
+            guard message.webView === webView,
+                  config.acceptsNotification(fromMainFrame: message.frameInfo.isMainFrame,
+                                             host: message.frameInfo.securityOrigin.host) else { break }
             let id = payload["id"] as? String ?? UUID().uuidString
             remember(frame: message.frameInfo, for: id)
             model?.postNotification(serviceID: config.id,
