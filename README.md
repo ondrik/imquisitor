@@ -43,7 +43,7 @@ Website: <https://ondrik.github.io/imquisitor/>
 - **Sleep when unused**: per service (editor → "Sleep when unused for"), unload it after it has
   not been shown for 5 minutes to 8 hours. A sleeping service shows a moon on its icon, sends no
   notifications and is loaded again as soon as you select it (or right-click → Wake Up). The
-  selected service never sleeps; right-click → Sleep Now unloads another one immediately.
+  selected service and services in a call (microphone or camera in use) never sleep; right-click → Sleep Now unloads another one immediately.
   Optionally a sleeping service is checked every 5 minutes up to once a day ("While asleep, check for
   new messages"): it is loaded in the background for about a minute to refresh its unread badge
   (its page may also notify), then sleeps again.
@@ -103,7 +103,8 @@ IMquisitor → Check for Updates…). A blue arrow in the sidebar offers the upd
 get the `brew upgrade` command, other installs can download it and restart in place.
 
 When a newer version is installed over a running IMquisitor (e.g. by `brew upgrade`), it
-restarts into it by itself while it is in the background; while you are using it, a green
+restarts into it by itself while it is in the background (but not during a call: it waits until
+the microphone and camera are no longer in use); while you are using it, a green
 restart button appears at the bottom of the sidebar instead (Settings → General → About).
 
 To publish a release, push a tag such as `v0.2.0`: the Release workflow builds the app with that
