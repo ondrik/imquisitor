@@ -77,9 +77,12 @@ enum ReleaseNotesMarkdown {
             if !paragraph.isEmpty { out.append(.paragraph(paragraph.joined(separator: " "))) }
             paragraph = []
         }
+        var lastWasBlank = false
         for raw in markdown.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
             let line = String(raw)
             let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let afterBlank = lastWasBlank
+            lastWasBlank = trimmed.isEmpty
             if trimmed.hasPrefix("```") {
                 if let lines = code {
                     out.append(.code(lines.joined(separator: "\n")))
@@ -103,8 +106,9 @@ enum ReleaseNotesMarkdown {
                 flush()
                 let indent = line.prefix { $0 == " " }.count
                 out.append(.bullet(level: min(indent / 2, 3), text: String(trimmed.dropFirst(2))))
-            } else if case .bullet(let level, let text)? = out.last, paragraph.isEmpty, line.hasPrefix(" ") {
-                // A wrapped bullet line.
+            } else if case .bullet(let level, let text)? = out.last, paragraph.isEmpty, !afterBlank,
+                      line.hasPrefix(" ") {
+                // A wrapped bullet line. (After a blank line, an indented line starts a paragraph.)
                 out[out.count - 1] = .bullet(level: level, text: text + " " + trimmed)
             } else {
                 paragraph.append(trimmed)
