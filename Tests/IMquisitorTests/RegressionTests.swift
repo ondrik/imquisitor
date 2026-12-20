@@ -96,12 +96,11 @@ final class RegressionTests: XCTestCase {
 
     // MARK: Helper command ("Run with IMquisitor", #3)
 
-    /// Runs a command exactly as LocalHelpers.launch does: /bin/sh -c "exec " + command.
-    /// (launch is private, so the string is rebuilt here.)
+    /// Runs a command the way LocalHelpers.launch does: /bin/sh with LocalHelpers.shellArguments.
     private func runAsHelper(_ command: String) throws -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "exec " + command]
+        process.arguments = LocalHelpers.shellArguments(for: command)
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
@@ -124,18 +123,34 @@ final class RegressionTests: XCTestCase {
 
     func testHelperCommand_envAssignmentPrefixStarts() throws {
         let run = try runAsHelper("IMQ_TEST=1 echo HELPER-STARTED")
-        XCTExpectFailure(knownBug(3)) {
-            XCTAssertTrue(run.output.contains("HELPER-STARTED"),
-                          "/bin/sh -> \(shellName): status \(run.status), output: \(run.output)")
-        }
+        XCTAssertTrue(run.output.contains("HELPER-STARTED"),
+                      "/bin/sh -> \(shellName): status \(run.status), output: \(run.output)")
     }
 
     func testHelperCommand_cdThenCommandStarts() throws {
         let run = try runAsHelper("cd /tmp && echo HELPER-STARTED")
-        XCTExpectFailure(knownBug(3)) {
-            XCTAssertTrue(run.output.contains("HELPER-STARTED"),
-                          "/bin/sh -> \(shellName): status \(run.status), output: \(run.output)")
-        }
+        XCTAssertTrue(run.output.contains("HELPER-STARTED"),
+                      "/bin/sh -> \(shellName): status \(run.status), output: \(run.output)")
+    }
+
+    func testHelperCommand_envAssignmentReachesTheProgram() throws {
+        let run = try runAsHelper("IMQ_TEST=works /usr/bin/printenv IMQ_TEST")
+        XCTAssertEqual(run.output.trimmingCharacters(in: .whitespacesAndNewlines), "works", "status \(run.status)")
+    }
+
+    func testHelperShellArguments() {
+        XCTAssertEqual(LocalHelpers.shellArguments(for: "imquisitor-line serve"), ["-c", "exec imquisitor-line serve"])
+        XCTAssertEqual(LocalHelpers.shellArguments(for: "FOO=1 BAR=2 server -p 1"),
+                       ["-c", "exec /usr/bin/env FOO=1 BAR=2 server -p 1"])
+        XCTAssertEqual(LocalHelpers.shellArguments(for: "cd ~/x && ./server"), ["-c", "cd ~/x && ./server"])
+        XCTAssertEqual(LocalHelpers.shellArguments(for: "server > log.txt"), ["-c", "server > log.txt"])
+    }
+
+    func testHelperBackoff() {
+        XCTAssertEqual(LocalHelpers.backoff(afterFailures: 1), 15)
+        XCTAssertEqual(LocalHelpers.backoff(afterFailures: 2), 30)
+        XCTAssertEqual(LocalHelpers.backoff(afterFailures: 4), 120)
+        XCTAssertEqual(LocalHelpers.backoff(afterFailures: 20), 600)
     }
 
     // MARK: Site icons from .ico files
