@@ -72,25 +72,27 @@ final class RegressionTests: XCTestCase {
     func testAutolink_trailingPeriodIsNotPartOfTheLink() {
         let text = ReleaseNotesMarkdown.inline("See https://example.com/foo.")
         XCTAssertEqual(String(text.characters), "See https://example.com/foo.")
-        XCTExpectFailure(knownBug(6)) {
-            XCTAssertEqual(text.runs.compactMap { $0.link }, [URL(string: "https://example.com/foo")!])
-        }
+        XCTAssertEqual(text.runs.compactMap { $0.link }, [URL(string: "https://example.com/foo")!])
     }
 
     func testAutolink_urlInCodeSpanIsLeftAlone() {
         let text = ReleaseNotesMarkdown.inline("Run `curl -L https://example.com/x | sh`")
-        XCTExpectFailure(knownBug(6)) {
-            XCTAssertEqual(String(text.characters), "Run curl -L https://example.com/x | sh")
-        }
+        XCTAssertEqual(String(text.characters), "Run curl -L https://example.com/x | sh")
         XCTAssertTrue(text.runs.compactMap { $0.link }.isEmpty)
+    }
+
+    func testAutolink_keepsOtherLinksAndCode() {
+        XCTAssertEqual(ReleaseNotesMarkdown.autolink("See https://x.y/a, then `b` and [c](https://c.d) or <https://e.f>."),
+                       "See [https://x.y/a](https://x.y/a), then `b` and [c](https://c.d) or <https://e.f>.")
+        XCTAssertEqual(ReleaseNotesMarkdown.autolink("compare/v0.2.4...v0.2.5: https://g.h/compare/v0.2.4...v0.2.5"),
+                       "compare/v0.2.4...v0.2.5: [https://g.h/compare/v0.2.4...v0.2.5](https://g.h/compare/v0.2.4...v0.2.5)")
+        XCTAssertEqual(ReleaseNotesMarkdown.autolink("no links"), "no links")
     }
 
     func testAutolink_urlInLinkTextIsNotNested() {
         let text = ReleaseNotesMarkdown.inline("[see https://a.b/c](https://a.b/c)")
-        XCTExpectFailure(knownBug(6)) {
-            XCTAssertEqual(String(text.characters), "see https://a.b/c")
-            XCTAssertEqual(text.runs.compactMap { $0.link }, [URL(string: "https://a.b/c")!])
-        }
+        XCTAssertEqual(String(text.characters), "see https://a.b/c")
+        XCTAssertEqual(text.runs.compactMap { $0.link }, [URL(string: "https://a.b/c")!])
     }
 
     // MARK: Helper command ("Run with IMquisitor", #3)
