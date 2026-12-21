@@ -152,6 +152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleZoomScroll(_ event: NSEvent) {
+        // Momentum after the fingers have left the trackpad would keep zooming.
+        guard event.momentumPhase.isEmpty else { return }
         // Work in physical direction: wheel/fingers away from you = zoom in,
         // regardless of the "natural scrolling" setting.
         var delta = event.scrollingDeltaY
