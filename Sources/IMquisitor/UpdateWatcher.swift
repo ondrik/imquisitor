@@ -128,11 +128,12 @@ final class UpdateWatcher: ObservableObject {
         restartIfIdle()
     }
 
-    /// Whether a restart now would interrupt something (a call). Set by AppModel.
+    /// Whether a restart now would interrupt something (a call, or the add/edit page with
+    /// unsaved input). Set by AppModel.
     var isBusy: @MainActor () -> Bool = { false }
 
     /// Restarts into an installed update while IMquisitor is in the background, but not during
-    /// a call; the 30 s check tries again until the call has ended.
+    /// a call or while the add/edit page is open; the 30 s check tries again until it is over.
     private func restartIfIdle() {
         guard autoRestart, installedVersion != nil, !NSApp.isActive, !isBusy() else { return }
         // Give an installer a moment to finish writing the bundle.

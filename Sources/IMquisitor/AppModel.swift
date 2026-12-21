@@ -93,7 +93,11 @@ final class AppModel: ObservableObject {
             if let icon { icons[service.id] = icon }
         }
         find.model = self
-        updates.isBusy = { [weak self] in self?.hasActiveCall ?? false }
+        // A call, or the add/edit page with unsaved input: the automatic restart waits.
+        updates.isBusy = { [weak self] in
+            guard let self else { return false }
+            return self.hasActiveCall || self.editorRequest != nil
+        }
         // While the Mac sleeps, pages cannot answer: start the hang checks afresh.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
                                                           object: nil, queue: .main) { [weak self] _ in
