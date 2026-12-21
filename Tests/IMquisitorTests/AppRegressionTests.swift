@@ -350,3 +350,61 @@ final class EditorRequestRegressionTests: XCTestCase {
         XCTAssertNil(request.savedUsername)
     }
 }
+
+// MARK: - "Forget Saved Login" (#44)
+
+/// ServiceEditor.saveLogin applies ServiceEditor.loginChange to the keychain; the button and the
+/// keychain itself can't be driven from a test.
+@MainActor
+final class ForgetLoginRegressionTests: XCTestCase {
+    private func change(username: String, password: String = "", forgotten: Bool,
+                        passwordRead: inout Bool) -> ServiceEditor.LoginChange {
+        var read = false
+        let result = ServiceEditor.loginChange(username: username, password: password, savedUsername: "alice",
+                                               forgotten: forgotten, storedPassword: { read = true; return "secret" })
+        passwordRead = read
+        return result
+    }
+
+    func testForgottenPasswordIsNotSavedForANewUsername() {
+        var read = false
+        let result = change(username: "bob", forgotten: true, passwordRead: &read)
+        XCTAssertEqual(result, .save(Credential(username: "bob", password: "")),
+                       "after Forget Saved Login, the forgotten password was saved for the new username")
+        XCTAssertFalse(read, "the forgotten password was read from the keychain")
+    }
+
+    func testForgottenLoginIsReplacedWhenTheSameUsernameIsTypedAgain() {
+        var read = false
+        XCTAssertEqual(change(username: "alice", forgotten: true, passwordRead: &read),
+                       .save(Credential(username: "alice", password: "")),
+                       "after Forget Saved Login, typing the old username kept the old login")
+        XCTAssertFalse(read)
+    }
+
+    func testForgottenLoginWithEmptyFieldsIsDeleted() {
+        var read = false
+        XCTAssertEqual(change(username: " ", forgotten: true, passwordRead: &read), .delete)
+    }
+
+    func testForgottenLoginWithANewPassword() {
+        var read = false
+        XCTAssertEqual(change(username: "bob", password: "hunter2", forgotten: true, passwordRead: &read),
+                       .save(Credential(username: "bob", password: "hunter2")))
+        XCTAssertFalse(read)
+    }
+
+    /// Without Forget, a new username keeps the saved password, and an unchanged login stays.
+    func testWithoutForgetThePasswordIsKept() {
+        var read = false
+        XCTAssertEqual(change(username: "bob", forgotten: false, passwordRead: &read),
+                       .save(Credential(username: "bob", password: "secret")))
+        XCTAssertTrue(read)
+        XCTAssertEqual(change(username: "alice", forgotten: false, passwordRead: &read), .keep)
+        XCTAssertEqual(ServiceEditor.loginChange(username: "", password: "", savedUsername: nil,
+                                                 forgotten: false, storedPassword: { nil }), .keep)
+        XCTAssertEqual(ServiceEditor.loginChange(username: "carol", password: "", savedUsername: nil,
+                                                 forgotten: false, storedPassword: { nil }),
+                       .save(Credential(username: "carol", password: "")))
+    }
+}
