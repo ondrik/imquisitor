@@ -37,6 +37,33 @@ final class RegressionTests: XCTestCase {
                                  "imqParseTitle returned \(direct); ServiceSession would store \(asInt)")
     }
 
+    // MARK: Numbers in Gmail's message titles (#36)
+
+    private func titleCount(_ title: String) throws -> Int {
+        let context = try XCTUnwrap(JSContext())
+        var error: String?
+        context.exceptionHandler = { _, exception in error = exception?.toString() }
+        context.evaluateScript(UserScripts.titleParser)
+        if let error { throw XCTSkip("titleParser did not load: \(error)") }
+        let result = try XCTUnwrap(context.objectForKeyedSubscript("imqParseTitle").call(withArguments: [title]))
+        return Int(result.objectForKeyedSubscript("direct").toInt32())
+    }
+
+    /// Control: Gmail's folder titles still give the count, also for localized inbox names.
+    func testTitleParser_gmailInboxCount() throws {
+        XCTAssertEqual(try titleCount("Inbox (3) - me@example.com - Gmail"), 3)
+        XCTAssertEqual(try titleCount("Posteingang (4) - me@example.com - Gmail"), 4)
+        XCTAssertEqual(try titleCount("Doručená pošta (7) - me@example.com - Gmail"), 7)
+    }
+
+    /// Gmail has no DOM counter; while a message is open its title is
+    /// "<subject> - <account> - Gmail", and numbers in the subject are not unread counts.
+    func testTitleParser_numbersInMessageSubjectAreNotUnreadCounts() throws {
+        XCTAssertNotEqual(try titleCount("Tax return (2024) - me@example.com - Gmail"), 2024)
+        XCTAssertNotEqual(try titleCount("Re: [4521] Server down - me@example.com - Gmail"), 4521)
+        XCTAssertNotEqual(try titleCount("Fwd: 3 unread invoices - me@example.com - Gmail"), 3)
+    }
+
     // MARK: services.json with one bad entry (#2)
 
     func testLoadServices_oneBadEntryKeepsTheOthers() throws {

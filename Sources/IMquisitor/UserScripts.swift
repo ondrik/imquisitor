@@ -92,11 +92,18 @@ enum UserScripts {
 
     /// Parses an unread count out of a page title: "(3) Discord", "Inbox (12) - Gmail",
     /// "Element [5]", "4 unread"; a leading "•", "●", "*" or "(*)" means unread without a count.
+    /// A count is read only where sites put it: at the start, at the end, or after the folder
+    /// name that starts the title ("Inbox (12) - …"). Numbers elsewhere are usually text of
+    /// the page, e.g. Gmail's title is the subject while a message is open (#36).
     /// Kept separate so that the tests can run it in JavaScriptCore.
     static let titleParser = #"""
     function imqParseTitle(title) {
       title = String(title || '');
-      var m = title.match(/\((\d{1,5})\+?\)/) || title.match(/\[(\d{1,5})\+?\]/) || title.match(/(?<!\d)(\d{1,5})\s+unread/i);
+      var m = title.match(/^\s*[(\[](\d{1,5})\+?[)\]]/) ||
+              title.match(/^\s*(\d{1,5})\s+unread/i) ||
+              title.match(/(?:^|\s)[(\[](\d{1,5})\+?[)\]]\s*$/) ||
+              title.match(/^\s*[^\s\d()\[\]]+\s*[(\[](\d{1,5})\+?[)\]]\s*(?:[-–—|·:]|$)/) ||
+              title.match(/^\s*(?:Boîte de réception|Posta in arrivo|Caixa de entrada|Bandeja de entrada|Postvak IN|Doručená pošta|Gelen Kutusu|Kotak Masuk)\s*\((\d{1,5})\+?\)/i);
       if (m) return { direct: parseInt(m[1], 10) || 0, indirect: false };
       if (/^\s*[•●*]/.test(title) || /^\s*\(\s*[•●*]\s*\)/.test(title)) return { direct: 0, indirect: true };
       return { direct: 0, indirect: false };
