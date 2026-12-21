@@ -61,7 +61,8 @@ Website: <https://ondrik.github.io/imquisitor/>
   messages. `⌘W` doesn't close the main window (it closes Settings and sign-in popups).
 - **What's New**: Settings → What's New shows the release notes of recent versions (loaded from
   GitHub when you open Settings).
-- Clicked links that leave the service open in your default browser. Sign-in popups stay in the app.
+- Clicked links that leave the service open in your default browser. Sign-in popups stay in the app,
+  and so does switching to another Google account from a Google service's account menu.
 - Downloads go to `~/Downloads`. File uploads, microphone and camera access for calls, and per-service zoom (`⌘+` / `⌘-` / `⌘0`, or ⌘ + scroll wheel) are supported.
 - Per-service custom user agent. The default makes WebKit identify as Safari.
 - **Custom icons**: give a service your own sidebar icon, e.g. to tell several Zulip servers

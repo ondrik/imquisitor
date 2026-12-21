@@ -99,6 +99,20 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         return isInternalHost(host)
     }
 
+    /// A Google link to another signed-in account of this service: its own host with
+    /// `?authuser=N` (Meet, Chat, Voice) or a `/u/N/` path (Gmail, Messages). Google's
+    /// account menu opens these in a new tab; the app switches accounts in place instead.
+    func isAccountSwitchURL(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased(), host == "google.com" || host.hasSuffix(".google.com"),
+              isInternal(url) else { return false }
+        if URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .contains(where: { $0.name.lowercased() == "authuser" }) == true {
+            return true
+        }
+        let parts = url.pathComponents
+        return zip(parts, parts.dropFirst()).contains { $0 == "u" && !$1.isEmpty && $1.allSatisfy(\.isNumber) }
+    }
+
     /// The service's own sign-in hosts (see ServiceKind.authHosts).
     func isAuthURL(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }

@@ -198,6 +198,12 @@ final class ServiceSession: NSObject {
                 webView.load(navigationAction.request)
                 return nil
             }
+            // Google's account menu opens another account of the service in a new tab:
+            // switch accounts in this view instead of going to the browser.
+            if userClick && config.isAccountSwitchURL(url) {
+                webView.load(navigationAction.request)
+                return nil
+            }
             // Clicked links and foreign sites go to the default browser; script-opened
             // windows on the service's own hosts (typically sign-in popups) stay in the app.
             let signIn = isSignInURL(url)

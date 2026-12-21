@@ -109,6 +109,22 @@ final class LinkTests: XCTestCase {
         XCTAssertFalse(discord.isSignInURL(URL(string: "https://www.facebook.com/somebody")!))
     }
 
+    func testGoogleAccountSwitchStaysInTheApp() {
+        let meet = ServiceConfig(kind: .googleMeet, name: "Meet", url: URL(string: "https://meet.google.com/")!)
+        let gmail = ServiceConfig(kind: .gmail, name: "Gmail", url: URL(string: "https://mail.google.com/mail/u/0/")!)
+        XCTAssertTrue(meet.isAccountSwitchURL(URL(string: "https://meet.google.com/?authuser=1")!))
+        XCTAssertTrue(meet.isAccountSwitchURL(URL(string: "https://meet.google.com/landing?hl=en&authuser=2")!))
+        XCTAssertTrue(meet.isAccountSwitchURL(URL(string: "https://accounts.google.com/AccountChooser?continue=x&authuser=1")!))
+        XCTAssertTrue(gmail.isAccountSwitchURL(URL(string: "https://mail.google.com/mail/u/1/")!))
+        // Other links, and other services' pages for another account, still go to the browser.
+        XCTAssertFalse(meet.isAccountSwitchURL(URL(string: "https://meet.google.com/abc-defg-hij")!))
+        XCTAssertFalse(meet.isAccountSwitchURL(URL(string: "https://mail.google.com/mail/u/1/")!))
+        XCTAssertFalse(meet.isAccountSwitchURL(URL(string: "https://support.google.com/meet?authuser=1")!))
+        XCTAssertFalse(gmail.isAccountSwitchURL(URL(string: "https://mail.google.com/mail/u/me/")!))
+        let reddit = ServiceConfig(kind: .reddit, name: "Reddit", url: URL(string: "https://www.reddit.com/")!)
+        XCTAssertFalse(reddit.isAccountSwitchURL(URL(string: "https://www.reddit.com/u/123/")!))
+    }
+
     func testAuthHosts() {
         XCTAssertTrue(teams.isAuthURL(URL(string: "https://login.microsoftonline.com/common")!))
         XCTAssertFalse(discord.isAuthURL(URL(string: "https://login.microsoftonline.com/common")!))
