@@ -231,3 +231,41 @@ final class BackgroundRelaunchRegressionTests: XCTestCase {
                       "restartIfIdle does not restart in the background")
     }
 }
+
+// MARK: - Notifications while Settings or the editor covers the service (#38)
+
+/// AppModel.postNotification drops a notification when isShowingPage is true. The real values
+/// of NSApp.isActive and the key window need a running app; they are passed in here.
+@MainActor
+final class NotificationVisibilityRegressionTests: XCTestCase {
+    func testNotificationsAreDroppedOnlyWhileTheServicePageIsShown() throws {
+        _ = NSApplication.shared
+        let restore = preserveServicesFile()
+        defer { restore() }
+        let model = AppModel()
+        let config = try addTestService(to: model, name: "Notification test")
+        let other = UUID()
+
+        // Control: the main window is key and shows the service.
+        XCTAssertTrue(model.isShowingPage(of: config.id, appActive: true, mainWindowKey: true))
+        XCTAssertFalse(model.isShowingPage(of: other, appActive: true, mainWindowKey: true))
+        XCTAssertFalse(model.isShowingPage(of: config.id, appActive: false, mainWindowKey: true))
+
+        // A popup or call window of another service is key, not the main window.
+        XCTAssertFalse(model.isShowingPage(of: config.id, appActive: true, mainWindowKey: false),
+                       "notifications are dropped while another IMquisitor window is key")
+
+        // Settings covers the service's page.
+        model.openSettings()
+        XCTAssertFalse(model.isShowingPage(of: config.id, appActive: true, mainWindowKey: true),
+                       "notifications are dropped while Settings covers the service")
+        model.closeSettings()
+
+        // The edit page covers it.
+        model.requestEditor(model.selectedService)
+        XCTAssertFalse(model.isShowingPage(of: config.id, appActive: true, mainWindowKey: true),
+                       "notifications are dropped while the editor covers the service")
+        model.editorRequest = nil
+        XCTAssertTrue(model.isShowingPage(of: config.id, appActive: true, mainWindowKey: true))
+    }
+}

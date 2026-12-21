@@ -55,6 +55,8 @@ final class AppModel: ObservableObject {
 
     /// Set by the app delegate; brings the main window to the front.
     var showWindow: (() -> Void)?
+    /// Set by the app delegate: whether the main window (not a popup) is the key window.
+    var isMainWindowKey: @MainActor () -> Bool = { false }
 
     private var sessions: [UUID: ServiceSession] = [:]
     /// When each service was last shown (or loaded); drives the inactivity timer.
@@ -583,10 +585,16 @@ final class AppModel: ObservableObject {
     func postNotification(serviceID: UUID, notificationID: String,
                           title: String, body: String, tag: String, silent: Bool) {
         guard !doNotDisturb, let config = service(serviceID), config.notifications else { return }
-        // The user is looking at this service right now.
-        if NSApp.isActive, NSApp.keyWindow != nil, selectedID == serviceID { return }
+        if isShowingPage(of: serviceID, appActive: NSApp.isActive, mainWindowKey: isMainWindowKey()) { return }
         Notifier.shared.post(serviceID: serviceID, serviceName: config.name, notificationID: notificationID,
                              title: title, body: body, tag: tag, silent: silent || !notificationSound)
+    }
+
+    /// Whether the user is looking at the service's page right now (its notifications are then
+    /// dropped): IMquisitor is active, its main window is key and shows the service's web view,
+    /// not Settings or the add/edit page on top of it.
+    func isShowingPage(of serviceID: UUID, appActive: Bool, mainWindowKey: Bool) -> Bool {
+        appActive && mainWindowKey && !showingSettings && editorRequest == nil && selectedID == serviceID
     }
 
     func handleNotificationClick(serviceID: UUID, notificationID: String) {

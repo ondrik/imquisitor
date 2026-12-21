@@ -38,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installKeyMonitor()
 
         model.showWindow = { [weak self] in self?.showWindow() }
+        model.isMainWindowKey = { [weak self] in
+            guard let self, let window = self.window else { return false }
+            return window.isKeyWindow
+        }
         model.hotKey.action = { [weak self] in self?.toggleWindow() }
         model.applyGlobalShortcut()
         menuBarItem = MenuBarItem(model: model)
