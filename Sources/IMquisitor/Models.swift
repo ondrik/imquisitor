@@ -339,11 +339,13 @@ enum Storage {
         return rep.representation(using: .png, properties: [:])
     }
 
-    /// Parses what the user typed as an image address ("example.com/logo.png" gets https://).
+    /// Parses what the user typed as an image address ("example.com/logo.png" and
+    /// "localhost:8080/logo.png" get https://, like the service URL field).
     static func imageURL(from text: String) -> URL? {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
-        if !t.contains(":") { t = "https://" + t }
+        let lower = t.lowercased()
+        if !lower.contains("://") && !lower.hasPrefix("data:") && !lower.hasPrefix("file:") { t = "https://" + t }
         guard let url = URL(string: t), let scheme = url.scheme?.lowercased(),
               ["http", "https", "data", "file"].contains(scheme) else { return nil }
         return url
