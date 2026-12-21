@@ -50,8 +50,10 @@ swift run                               # quick experiments; notifications need 
 1. Make sure CI is green on `master`.
 2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. The version comes from the tag
    (`make-app.sh` writes it into `Info.plist`); nothing else needs bumping.
-3. `.github/workflows/release.yml` builds `IMquisitor-X.Y.Z.zip`, creates the GitHub release and,
-   with the `TAP_TOKEN` secret, updates `version`/`sha256` of the cask in ondrik/homebrew-tap.
+3. `.github/workflows/release.yml` (only for `vX.Y.Z` tags) runs `swift test`, builds
+   `IMquisitor-X.Y.Z.zip`, creates the GitHub release and, with the `TAP_TOKEN` secret, updates
+   `version`/`sha256` of the cask in ondrik/homebrew-tap. Other tags such as `v0.4.0-rc1` are not
+   released: `make-app.sh` could not put their version into `Info.plist`.
 4. Replace the generated notes with written ones:
    `gh release edit vX.Y.Z --notes-file notes.md`. Use `## New` / `## Changed` / `## Fixed`
    sections and end with the `brew upgrade --cask ondrik/tap/imquisitor` command. The notes are
