@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-struct Credential {
+struct Credential: Equatable {
     var username: String
     var password: String
 }

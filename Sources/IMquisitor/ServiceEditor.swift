@@ -28,8 +28,10 @@ struct ServiceEditor: View {
     @State private var iconLink = ""
     @State private var iconLoading = false
     @State private var iconError: String?
-    /// Username of the login already in the keychain (nil = none saved).
-    private var savedUsername: String? { request.savedUsername }
+    /// "Forget Saved Login" was clicked: the saved password must not be used again.
+    @State private var forgotLogin = false
+    /// Username of the login already in the keychain (nil = none saved, or forgotten).
+    private var savedUsername: String? { forgotLogin ? nil : request.savedUsername }
 
     init(request: EditorRequest, model: AppModel) {
         self.request = request
@@ -238,6 +240,7 @@ struct ServiceEditor: View {
                             Button("Forget Saved Login", role: .destructive) {
                                 username = ""
                                 password = ""
+                                forgotLogin = true
                             }
                         }
                     } header: {
@@ -331,21 +334,40 @@ struct ServiceEditor: View {
 
     /// Writes the login fields to the keychain. Returns false (after telling the user) on failure.
     private func saveLogin(for id: UUID) -> Bool {
-        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        if user.isEmpty {
-            if savedUsername != nil { Keychain.delete(id) }
+        let change = Self.loginChange(username: username, password: password,
+                                      savedUsername: request.savedUsername, forgotten: forgotLogin,
+                                      storedPassword: { Keychain.load(id)?.password })
+        switch change {
+        case .keep:
             return true
+        case .delete:
+            Keychain.delete(id)
+            return true
+        case .save(let credential):
+            return store(credential, id)
         }
-        var newPassword = password
-        if newPassword.isEmpty {
-            guard savedUsername != nil else {
-                return store(Credential(username: user, password: ""), id)
-            }
-            if user == savedUsername { return true } // nothing changed
-            // Username changed, password kept: re-save with the stored password.
-            newPassword = Keychain.load(id)?.password ?? ""
+    }
+
+    /// What saving the editor does with the keychain item.
+    enum LoginChange: Equatable {
+        case keep, delete, save(Credential)
+    }
+
+    /// - Parameters:
+    ///   - savedUsername: username of the saved login when the editor opened (nil = none).
+    ///   - forgotten: "Forget Saved Login" was clicked; the saved password is not reused.
+    ///   - storedPassword: reads the saved password, when it is kept for a new username.
+    static func loginChange(username: String, password: String, savedUsername: String?,
+                            forgotten: Bool, storedPassword: () -> String?) -> LoginChange {
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        if user.isEmpty { return savedUsername != nil ? .delete : .keep }
+        if !password.isEmpty { return .save(Credential(username: user, password: password)) }
+        guard let savedUsername, !forgotten else {
+            return .save(Credential(username: user, password: ""))
         }
-        return store(Credential(username: user, password: newPassword), id)
+        if user == savedUsername { return .keep } // nothing changed
+        // Username changed, password kept: save it again with the stored password.
+        return .save(Credential(username: user, password: storedPassword() ?? ""))
     }
 
     private func store(_ credential: Credential, _ id: UUID) -> Bool {
