@@ -42,6 +42,8 @@ final class PopupController: NSObject {
 
     func close() {
         if let window {
+            // An open dialog or file panel ends as "Cancel", so that the page gets its answer.
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
             window.close() // -> windowWillClose -> finish()
         } else {
             finish()
@@ -170,5 +172,53 @@ extension PopupController: WKUIDelegate {
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
         session?.createWebView(configuration: configuration, navigationAction: navigationAction, features: windowFeatures)
+    }
+
+    // Dialogs and the file picker work as on the service's page, as sheets on the popup's
+    // window (modal while the popup is hidden).
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping () -> Void) {
+        guard let session else {
+            completionHandler()
+            return
+        }
+        session.runAlert(message, on: window, completionHandler: completionHandler)
+    }
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (Bool) -> Void) {
+        guard let session else {
+            completionHandler(false)
+            return
+        }
+        session.runConfirm(message, on: window, completionHandler: completionHandler)
+    }
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        guard let session else {
+            completionHandler(nil)
+            return
+        }
+        session.runPrompt(prompt, defaultText: defaultText, on: window, completionHandler: completionHandler)
+    }
+
+    func webView(_ webView: WKWebView,
+                 runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping ([URL]?) -> Void) {
+        guard let session else {
+            completionHandler(nil)
+            return
+        }
+        session.runOpenPanel(parameters, on: window, completionHandler: completionHandler)
     }
 }

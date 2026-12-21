@@ -195,6 +195,32 @@ final class WebKitRegressionTests: XCTestCase {
         XCTAssertEqual(answer, true, "a helper listening on [::1]:\(port) is reported as not answering")
     }
 
+    // MARK: Popup windows (#32)
+
+    private static let dialogSelectors = [
+        "webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:",
+        "webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:",
+        "webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:",
+        "webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
+    ]
+
+    /// Control: the service's page shows alert/confirm/prompt and the file picker.
+    func testDialogs_serviceSessionHandlesDialogsAndFilePicker() {
+        for name in Self.dialogSelectors {
+            XCTAssertTrue(ServiceSession.instancesRespond(to: NSSelectorFromString(name)),
+                          "ServiceSession does not implement \(name)")
+        }
+    }
+
+    /// Without these, WebKit's defaults apply in popups: alert() shows nothing, confirm()
+    /// is false, prompt() is null and file inputs do nothing.
+    func testDialogs_popupHandlesDialogsAndFilePicker() {
+        for name in Self.dialogSelectors {
+            XCTAssertTrue(PopupController.instancesRespond(to: NSSelectorFromString(name)),
+                          "PopupController does not implement \(name)")
+        }
+    }
+
     // MARK: Real ServiceSession in WebKit
 
     private struct Harness {
@@ -277,6 +303,47 @@ final class WebKitRegressionTests: XCTestCase {
         // #7/#8: only the main frame of the service's own web view sets the count. (Notifications
         // from third-party iframes are covered by ModelTests.testNotificationFrames.)
         XCTAssertNotEqual(unread, Unread(direct: 42), "a cross-origin iframe set the service's unread count")
+    }
+
+    private func button(titled title: String, in view: NSView?) -> NSButton? {
+        guard let view else { return nil }
+        if let candidate = view as? NSButton, candidate.title == title { return candidate }
+        for subview in view.subviews {
+            if let found = button(titled: title, in: subview) { return found }
+        }
+        return nil
+    }
+
+    /// #32: confirm() in a popup shows a sheet on the popup's window and returns the answer.
+    func testDialogs_confirmInPopupIsShownAndAnswered() throws {
+        let server = try RegressionHTTPServer()
+        defer { server.stop() }
+        server.set("/main", .html("""
+            <html><head><title>Main</title></head><body>main
+            <script>setTimeout(function () { window.open('/popup'); }, 1000);</script></body></html>
+            """))
+        server.set("/popup", .html("""
+            <html><head><title>Popup</title></head><body>popup
+            <script>setTimeout(function () { var r = confirm('Sure?'); new Image().src = '/answer-' + r; }, 500);</script>
+            </body></html>
+            """))
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(server.port)/main"))
+        let h = makeSession(url)
+        defer { finish(h) }
+        guard spin(timeout: 20, until: { server.paths().contains("/popup") }) else {
+            throw XCTSkip("the popup was never loaded; requests \(server.paths())")
+        }
+        var sheet: NSWindow?
+        _ = spin(timeout: 15, until: {
+            sheet = NSApp.windows.compactMap { $0.attachedSheet }.first
+            return sheet != nil || server.paths().contains("/answer-false")
+        })
+        XCTAssertFalse(server.paths().contains("/answer-false"), "confirm() in a popup returned false without asking")
+        guard let shownSheet = sheet else { throw XCTSkip("no sheet appeared; requests \(server.paths())") }
+        let ok = try XCTUnwrap(button(titled: "OK", in: shownSheet.contentView), "the sheet has no OK button")
+        ok.performClick(nil)
+        XCTAssertTrue(spin(timeout: 10, until: { server.paths().contains("/answer-true") }),
+                      "confirm() did not return true after OK; requests \(server.paths())")
     }
 
     private func downloadsFile(_ name: String) -> URL {

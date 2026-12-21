@@ -41,6 +41,8 @@ final class ServiceSession: NSObject {
     private var pingSent: Date?
     /// Recent crashes of the page's process; reloading stops when it keeps crashing.
     private var crashes = CrashLog()
+    /// JavaScript alerts, confirms and prompts waiting for an answer (see present).
+    private var openDialogs = 0
 
     init(config: ServiceConfig, model: AppModel) {
         self.config = config
@@ -150,6 +152,12 @@ final class ServiceSession: NSObject {
     /// question has been waiting for one (0 when it was answered and a new one was sent).
     /// A page that does not answer for long is hung, e.g. in an endless script.
     func checkResponsive(now: Date = Date()) -> TimeInterval {
+        // An alert, e.g. a sheet on a popup (which shares the page's process), holds the
+        // page until it is answered. That is not a hang.
+        if openDialogs > 0 {
+            pingSent = nil
+            return 0
+        }
         if let sent = pingSent { return now.timeIntervalSince(sent) }
         pingSent = now
         webView.evaluateJavaScript("1") { [weak self] _, _ in
@@ -230,6 +238,67 @@ final class ServiceSession: NSObject {
 
     func popupFinished(_ popup: PopupController) {
         popups.removeAll { $0 === popup }
+    }
+
+    // MARK: JavaScript dialogs and the file picker (the page and its popups)
+
+    /// Shows the alert as a sheet on `window`, or as a modal alert when there is none.
+    /// Until it is answered the page's process waits, so health checks pause meanwhile.
+    private func present(_ alert: NSAlert, on window: NSWindow?,
+                         completionHandler: @escaping (NSApplication.ModalResponse) -> Void) {
+        openDialogs += 1
+        let done: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            self?.openDialogs -= 1
+            completionHandler(response)
+        }
+        if let window {
+            alert.beginSheetModal(for: window, completionHandler: done)
+        } else {
+            done(alert.runModal())
+        }
+    }
+
+    private func dialog(_ text: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = config.name
+        alert.informativeText = text
+        alert.addButton(withTitle: "OK")
+        return alert
+    }
+
+    func runAlert(_ message: String, on window: NSWindow?, completionHandler: @escaping () -> Void) {
+        present(dialog(message), on: window) { _ in completionHandler() }
+    }
+
+    func runConfirm(_ message: String, on window: NSWindow?, completionHandler: @escaping (Bool) -> Void) {
+        let alert = dialog(message)
+        alert.addButton(withTitle: "Cancel")
+        present(alert, on: window) { completionHandler($0 == .alertFirstButtonReturn) }
+    }
+
+    func runPrompt(_ prompt: String, defaultText: String?, on window: NSWindow?,
+                   completionHandler: @escaping (String?) -> Void) {
+        let alert = dialog(prompt)
+        alert.addButton(withTitle: "Cancel")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = defaultText ?? ""
+        alert.accessoryView = field
+        present(alert, on: window) { completionHandler($0 == .alertFirstButtonReturn ? field.stringValue : nil) }
+    }
+
+    func runOpenPanel(_ parameters: WKOpenPanelParameters, on window: NSWindow?,
+                      completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        if let window {
+            panel.beginSheetModal(for: window) { response in
+                completionHandler(response == .OK ? panel.urls : nil)
+            }
+        } else {
+            completionHandler(panel.runModal() == .OK ? panel.urls : nil)
+        }
     }
 
     // MARK: Notifications
@@ -473,24 +542,14 @@ extension ServiceSession: WKUIDelegate {
                  runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping () -> Void) {
-        let alert = NSAlert()
-        alert.messageText = config.name
-        alert.informativeText = message
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
-        completionHandler()
+        runAlert(message, on: nil, completionHandler: completionHandler)
     }
 
     func webView(_ webView: WKWebView,
                  runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping (Bool) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = config.name
-        alert.informativeText = message
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
-        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+        runConfirm(message, on: nil, completionHandler: completionHandler)
     }
 
     func webView(_ webView: WKWebView,
@@ -498,32 +557,14 @@ extension ServiceSession: WKUIDelegate {
                  defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping (String?) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = config.name
-        alert.informativeText = prompt
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = defaultText ?? ""
-        alert.accessoryView = field
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
-        completionHandler(alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
+        runPrompt(prompt, defaultText: defaultText, on: nil, completionHandler: completionHandler)
     }
 
     func webView(_ webView: WKWebView,
                  runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping ([URL]?) -> Void) {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.canChooseDirectories = parameters.allowsDirectories
-        panel.canChooseFiles = true
-        if let window = webView.window {
-            panel.beginSheetModal(for: window) { response in
-                completionHandler(response == .OK ? panel.urls : nil)
-            }
-        } else {
-            completionHandler(panel.runModal() == .OK ? panel.urls : nil)
-        }
+        runOpenPanel(parameters, on: webView.window, completionHandler: completionHandler)
     }
 
     func webView(_ webView: WKWebView,
