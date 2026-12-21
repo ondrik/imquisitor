@@ -207,8 +207,8 @@ final class ServiceSession: NSObject {
                 return nil
             }
             // Google's account menu opens another account of the service in a new tab:
-            // switch accounts in this view instead of going to the browser.
-            if userClick && config.isAccountSwitchURL(url) {
+            // switch accounts in this view instead of going to the browser (not during a call).
+            if userClick && !isInCall && config.isAccountSwitchURL(url, from: webView.url) {
                 webView.load(navigationAction.request)
                 return nil
             }

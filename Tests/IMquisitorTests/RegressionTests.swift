@@ -64,6 +64,37 @@ final class RegressionTests: XCTestCase {
         XCTAssertNotEqual(try titleCount("Fwd: 3 unread invoices - me@example.com - Gmail"), 3)
     }
 
+    // MARK: Google account switching (#37)
+
+    /// A Gmail thread link posted in a Google Chat message is not an account switch of the
+    /// Chat service: a click must go to the browser, not replace the Chat view with Gmail.
+    func testAccountSwitch_gmailThreadLinkInGoogleChatIsNotAnAccountSwitch() {
+        let chat = ServiceConfig(kind: .googleChat, name: "Google Chat", url: URL(string: "https://chat.google.com/")!)
+        XCTAssertFalse(chat.isAccountSwitchURL(URL(string: "https://mail.google.com/mail/u/0/#inbox/FMfcgzQXJWDsKmHq")!))
+        XCTAssertFalse(chat.isAccountSwitchURL(URL(string: "https://mail.google.com/mail/u/1/#inbox/FMfcgzQXJWDsKmHq")!))
+        // Chat's own account menu still switches in place.
+        XCTAssertTrue(chat.isAccountSwitchURL(URL(string: "https://chat.google.com/u/1/")!))
+        XCTAssertTrue(chat.isAccountSwitchURL(URL(string: "https://chat.google.com/?authuser=1")!))
+    }
+
+    /// A link to the account already shown is not a switch either (e.g. a Gmail thread link
+    /// in a message, or a Meet link with ?authuser=0 during a call on account 0).
+    func testAccountSwitch_sameAccountIsNotASwitch() {
+        let gmail = ServiceConfig(kind: .gmail, name: "Gmail", url: URL(string: "https://mail.google.com/mail/u/0/")!)
+        let shown = URL(string: "https://mail.google.com/mail/u/0/#inbox")!
+        XCTAssertFalse(gmail.isAccountSwitchURL(URL(string: "https://mail.google.com/mail/u/0/#inbox/FMfcgzQXJWDsKmHq")!,
+                                                from: shown))
+        XCTAssertTrue(gmail.isAccountSwitchURL(URL(string: "https://mail.google.com/mail/u/1/")!, from: shown))
+        let meet = ServiceConfig(kind: .googleMeet, name: "Meet", url: URL(string: "https://meet.google.com/")!)
+        XCTAssertFalse(meet.isAccountSwitchURL(URL(string: "https://meet.google.com/abc-defg-hij?authuser=0")!,
+                                               from: URL(string: "https://meet.google.com/xyz-abcd-efg?authuser=0")!))
+        XCTAssertTrue(meet.isAccountSwitchURL(URL(string: "https://meet.google.com/?authuser=1")!,
+                                              from: URL(string: "https://meet.google.com/?authuser=0")!))
+        // The page doesn't say which account it shows: a link naming one may be a switch.
+        XCTAssertTrue(meet.isAccountSwitchURL(URL(string: "https://meet.google.com/?authuser=1")!,
+                                              from: URL(string: "https://meet.google.com/landing")!))
+    }
+
     // MARK: services.json with one bad entry (#2)
 
     func testLoadServices_oneBadEntryKeepsTheOthers() throws {

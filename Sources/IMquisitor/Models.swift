@@ -99,18 +99,27 @@ struct ServiceConfig: Codable, Identifiable, Equatable {
         return isInternalHost(host)
     }
 
-    /// A Google link to another signed-in account of this service: its own host with
-    /// `?authuser=N` (Meet, Chat, Voice) or a `/u/N/` path (Gmail, Messages). Google's
-    /// account menu opens these in a new tab; the app switches accounts in place instead.
-    func isAccountSwitchURL(_ url: URL) -> Bool {
+    /// A Google link to another signed-in account of this service: the service's own host
+    /// (or Google's account chooser) with `?authuser=N` (Meet, Chat, Voice) or a `/u/N/` path
+    /// (Gmail, Messages). Google's account menu opens these in a new tab; the app switches
+    /// accounts in place instead. Links to other Google apps (a Gmail thread posted in Chat)
+    /// are not switches, nor are links to the account of `current` (the page shown, if known).
+    func isAccountSwitchURL(_ url: URL, from current: URL? = nil) -> Bool {
         guard let host = url.host?.lowercased(), host == "google.com" || host.hasSuffix(".google.com"),
-              isInternal(url) else { return false }
-        if URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-            .contains(where: { $0.name.lowercased() == "authuser" }) == true {
-            return true
+              host == self.url.host?.lowercased() || isAuthURL(url),
+              let account = Self.googleAccount(in: url) else { return false }
+        if let current, let shown = Self.googleAccount(in: current) { return account != shown }
+        return true
+    }
+
+    /// The Google account a URL names: the value of `authuser`, or N in a `/u/N/` path.
+    static func googleAccount(in url: URL) -> String? {
+        if let item = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first(where: { $0.name.lowercased() == "authuser" }) {
+            return item.value ?? ""
         }
         let parts = url.pathComponents
-        return zip(parts, parts.dropFirst()).contains { $0 == "u" && !$1.isEmpty && $1.allSatisfy(\.isNumber) }
+        return zip(parts, parts.dropFirst()).first { $0 == "u" && !$1.isEmpty && $1.allSatisfy(\.isNumber) }?.1
     }
 
     /// The service's own sign-in hosts (see ServiceKind.authHosts).
