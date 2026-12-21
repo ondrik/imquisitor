@@ -13,11 +13,16 @@ final class PopupController: NSObject {
     private var finished = false
     /// The popup only carried a download; it closes when the download ends.
     private var onlyDownloading = false
+    /// Opened by a click or by the service itself, not by a third-party iframe: only then
+    /// may an about:blank popup hand a foreign page to the default browser.
+    private let openedByService: Bool
 
-    init(configuration: WKWebViewConfiguration, features: WKWindowFeatures, session: ServiceSession) {
+    init(configuration: WKWebViewConfiguration, features: WKWindowFeatures, session: ServiceSession,
+         openedByService: Bool = true) {
         webView = ServiceWebView(frame: .zero, configuration: configuration)
         self.features = features
         self.session = session
+        self.openedByService = openedByService
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -90,7 +95,7 @@ extension PopupController: WKNavigationDelegate {
                     show()
                     decisionHandler(.allow)
                 } else {
-                    NSWorkspace.shared.open(url)
+                    if openedByService || userClick { NSWorkspace.shared.open(url) }
                     decisionHandler(.cancel)
                     close()
                 }

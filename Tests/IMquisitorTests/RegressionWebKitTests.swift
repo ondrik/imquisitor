@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 import Network
+import ObjectiveC
 import WebKit
 import XCTest
 @testable import IMquisitor
@@ -91,6 +92,24 @@ final class RegressionHTTPServer {
             out.append(body)
             connection.send(content: out, completion: .contentProcessed { _ in connection.cancel() })
         }
+    }
+}
+
+/// URLs passed to NSWorkspace while `-[NSWorkspace openURL:]` is replaced by a recorder.
+final class OpenedURLRecorder {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+
+    func add(_ url: URL) {
+        lock.lock()
+        urls.append(url)
+        lock.unlock()
+    }
+
+    var all: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return urls
     }
 }
 
@@ -344,6 +363,53 @@ final class WebKitRegressionTests: XCTestCase {
         ok.performClick(nil)
         XCTAssertTrue(spin(timeout: 10, until: { server.paths().contains("/answer-true") }),
                       "confirm() did not return true after OK; requests \(server.paths())")
+    }
+
+    /// #34: without a click, a third-party iframe must not open pages in the default browser,
+    /// neither with window.open(url) nor by navigating an about:blank window. (NSWorkspace's
+    /// openURL: is replaced by a recorder, so nothing really opens.)
+    func testWindowOpen_crossOriginIframeDoesNotOpenBrowser() throws {
+        let selector = NSSelectorFromString("openURL:")
+        guard let method = class_getInstanceMethod(NSWorkspace.self, selector) else {
+            throw XCTSkip("NSWorkspace has no -openURL:")
+        }
+        let opened = OpenedURLRecorder()
+        let block: @convention(block) (AnyObject, NSURL) -> Bool = { _, url in
+            opened.add(url as URL)
+            return true
+        }
+        let original = method_setImplementation(method, imp_implementationWithBlock(block))
+        defer { method_setImplementation(method, original) }
+
+        let server = try RegressionHTTPServer()
+        defer { server.stop() }
+        // localhost and 127.0.0.1 are different origins. The main frame's window.open is the
+        // control: the service's own script-opened windows still reach the browser.
+        server.set("/main", .html("""
+            <html><head><title>Main</title></head><body>main
+            <iframe src='http://localhost:\(server.port)/frame'></iframe>
+            <script>setTimeout(function () { window.open('https://example.org/from-main-frame'); }, 2000);</script>
+            </body></html>
+            """))
+        server.set("/frame", .html("""
+            <html><body>frame<script>
+            window.open('https://example.org/from-third-party-iframe');
+            try { var w = window.open(''); if (w) w.location.href = 'https://example.org/from-iframe-blank'; } catch (e) {}
+            new Image().src = '/frame-ran';
+            </script></body></html>
+            """))
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(server.port)/main"))
+        let h = makeSession(url)
+        defer { finish(h) }
+        guard spin(timeout: 20, until: { server.paths().contains("/frame-ran") }) else {
+            throw XCTSkip("the iframe's script never ran; requests \(server.paths())")
+        }
+        guard spin(timeout: 15, until: { opened.all.contains { $0.path == "/from-main-frame" } }) else {
+            throw XCTSkip("window.open from the main frame never reached the browser; opened \(opened.all)")
+        }
+        _ = spin(timeout: 2, until: { opened.all.contains { $0.path.hasPrefix("/from-") && $0.path != "/from-main-frame" } })
+        let fromIframe = opened.all.filter { $0.path != "/from-main-frame" }
+        XCTAssertTrue(fromIframe.isEmpty, "a third-party iframe opened \(fromIframe) in the default browser without a click")
     }
 
     private func downloadsFile(_ name: String) -> URL {

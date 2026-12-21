@@ -214,9 +214,13 @@ final class ServiceSession: NSObject {
             }
             // Clicked links and foreign sites go to the default browser; script-opened
             // windows on the service's own hosts (typically sign-in popups) stay in the app.
+            // Without a click, only the service itself may open the browser: not a
+            // third-party iframe (ad, widget), which could do it again and again.
             let signIn = isSignInURL(url)
             if !signIn && (userClick || !isInternal(url)) {
-                NSWorkspace.shared.open(url)
+                if userClick || isServiceFrame(Self.sourceFrame(of: navigationAction)) {
+                    NSWorkspace.shared.open(url)
+                }
                 return nil
             }
             let popup = PopupController(configuration: configuration, features: features, session: self)
@@ -231,9 +235,23 @@ final class ServiceSession: NSObject {
         }
 
         // about:blank: the page will navigate the window later; the popup decides then.
-        let popup = PopupController(configuration: configuration, features: features, session: self)
+        let popup = PopupController(configuration: configuration, features: features, session: self,
+                                    openedByService: userClick || isServiceFrame(Self.sourceFrame(of: navigationAction)))
         popups.append(popup)
         return popup.webView
+    }
+
+    /// The frame that asked for a navigation or a window. The SDK declares it non-null, but
+    /// WebKit can leave it nil, so it is read as an optional.
+    static func sourceFrame(of action: WKNavigationAction) -> WKFrameInfo? {
+        action.value(forKey: "sourceFrame") as? WKFrameInfo
+    }
+
+    /// A frame of the service itself: the main frame, or an iframe on one of the service's
+    /// own hosts. Third-party embeds (ads, widgets) are not (as for notifications).
+    func isServiceFrame(_ frame: WKFrameInfo?) -> Bool {
+        guard let frame else { return false }
+        return config.acceptsNotification(fromMainFrame: frame.isMainFrame, host: frame.securityOrigin.host)
     }
 
     func popupFinished(_ popup: PopupController) {
