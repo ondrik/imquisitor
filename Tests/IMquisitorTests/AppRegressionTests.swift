@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import XCTest
 @testable import IMquisitor
@@ -69,5 +70,100 @@ final class ReleaseWorkflowRegressionTests: XCTestCase {
             XCTAssertFalse(workflow.contains(anyTag), "release.yml publishes any v* tag (\(anyTag))")
         }
         XCTAssertTrue(workflow.contains("v[0-9]+.[0-9]+.[0-9]+"), "release.yml does not restrict tags to vX.Y.Z")
+    }
+}
+
+// MARK: - AppModel tests on the real services.json
+
+/// AppModel reads and writes the real services.json and the selected service. Call the
+/// returned closure (in a `defer`) to put both back as they were before the test.
+private func preserveServicesFile() -> () -> Void {
+    let file = Storage.servicesFile
+    let original = try? Data(contentsOf: file)
+    let selectedKey = "selectedService"
+    let originalSelected = UserDefaults.standard.string(forKey: selectedKey)
+    return {
+        if let original {
+            try? original.write(to: file, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: file)
+        }
+        UserDefaults.standard.set(originalSelected, forKey: selectedKey)
+    }
+}
+
+/// A disabled service (no web view is created for it), added to the model and selected.
+@MainActor
+private func addTestService(to model: AppModel, name: String, zoom: Double? = nil) throws -> ServiceConfig {
+    let url = try XCTUnwrap(URL(string: "http://127.0.0.1:9/imq-test"))
+    let config = ServiceConfig(kind: .custom, name: name, url: url, notifications: true,
+                               zoom: zoom, autofill: false, enabled: false)
+    model.add(config)
+    guard model.selectedService?.id == config.id else {
+        throw XCTSkip("could not select the test service")
+    }
+    return config
+}
+
+// MARK: - Zoom at its limits (#39)
+
+@MainActor
+final class ZoomLimitRegressionTests: XCTestCase {
+    private func checkNoOpZoom(startZoom: Double, factor: Double) throws {
+        _ = NSApplication.shared
+        let restore = preserveServicesFile()
+        defer { restore() }
+        let model = AppModel()
+        _ = try addTestService(to: model, name: "Zoom limit test", zoom: startZoom)
+        XCTAssertEqual(model.selectedService?.zoom, startZoom)
+
+        // Watch for writes and for republished service lists.
+        let file = Storage.servicesFile
+        try? FileManager.default.removeItem(at: file)
+        var published = 0
+        let sink = model.$services.dropFirst().sink { _ in published += 1 }
+        defer { sink.cancel() }
+
+        for _ in 0..<5 { model.zoom(by: factor) }
+
+        XCTAssertEqual(model.selectedService?.zoom, startZoom, "zoom moved past its limit")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path),
+                       "zoom steps that change nothing (already at \(Int(startZoom * 100))%) rewrote services.json")
+        XCTAssertEqual(published, 0,
+                       "zoom steps that change nothing republished the service list \(published) times")
+    }
+
+    func testZoomInAtMaximumDoesNotSaveOrPublish() throws {
+        try checkNoOpZoom(startZoom: 3.0, factor: 1.1)
+    }
+
+    func testZoomOutAtMinimumDoesNotSaveOrPublish() throws {
+        try checkNoOpZoom(startZoom: 0.5, factor: 1 / 1.1)
+    }
+
+    func testActualSizeWithoutZoomDoesNotSave() throws {
+        _ = NSApplication.shared
+        let restore = preserveServicesFile()
+        defer { restore() }
+        let model = AppModel()
+        _ = try addTestService(to: model, name: "Zoom reset test")
+        let file = Storage.servicesFile
+        try? FileManager.default.removeItem(at: file)
+        model.zoom(by: nil)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Actual Size at 100% rewrote services.json")
+    }
+
+    /// Control: a zoom step that changes the value is still applied and saved.
+    func testZoomStepIsSaved() throws {
+        _ = NSApplication.shared
+        let restore = preserveServicesFile()
+        defer { restore() }
+        let model = AppModel()
+        _ = try addTestService(to: model, name: "Zoom step test", zoom: 1.0)
+        let file = Storage.servicesFile
+        try? FileManager.default.removeItem(at: file)
+        model.zoom(by: 1.1)
+        XCTAssertEqual(model.selectedService?.zoom ?? 0, 1.1, accuracy: 0.0001)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 }

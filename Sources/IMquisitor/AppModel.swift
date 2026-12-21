@@ -481,11 +481,12 @@ final class AppModel: ObservableObject {
 
     func zoom(by factor: Double?) {
         guard var config = selectedService else { return }
-        if let factor {
-            config.zoom = min(max((config.zoom ?? 1.0) * factor, 0.5), 3.0)
-        } else {
-            config.zoom = nil
-        }
+        let current: Double? = config.zoom
+        var newZoom: Double?
+        if let factor { newZoom = min(max((current ?? 1.0) * factor, 0.5), 3.0) }
+        // At 50 % or 300 % further steps change nothing: don't rewrite services.json for them.
+        guard newZoom != current else { return }
+        config.zoom = newZoom
         update(config)
     }
 
