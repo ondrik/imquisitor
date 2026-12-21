@@ -76,6 +76,11 @@ extension PopupController: WKNavigationDelegate {
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        // <a download>: save the file (see startedDownload) instead of showing it here.
+        if navigationAction.shouldPerformDownload {
+            decisionHandler(.download)
+            return
+        }
         guard let session, let url = navigationAction.request.url else {
             decisionHandler(.allow)
             return
