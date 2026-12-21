@@ -3,9 +3,11 @@ name: Release
 # Push a tag like v0.2.0 to publish IMquisitor-0.2.0.zip as a GitHub release.
 # If the TAP_TOKEN secret is set (a token that can push to ondrik/homebrew-tap),
 # the Homebrew cask is updated to the new version as well.
+# Only vX.Y.Z tags are released (make-app.sh writes nothing else into Info.plist),
+# and only when the tests pass.
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: write
@@ -16,6 +18,18 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check the tag
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is not a vX.Y.Z tag; make-app.sh could not stamp its version"
+            exit 1
+          fi
+
+      - name: Unit tests
+        shell: bash
+        run: swift test
 
       - name: Build app (universal)
         run: UNIVERSAL=1 ./scripts/make-app.sh

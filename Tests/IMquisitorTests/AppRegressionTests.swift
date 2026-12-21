@@ -35,3 +35,39 @@ final class IconLinkRegressionTests: XCTestCase {
         XCTAssertNil(Storage.imageURL(from: "  "))
     }
 }
+
+// MARK: - Release workflow (#42)
+
+final class ReleaseWorkflowRegressionTests: XCTestCase {
+    /// .github/workflows/release.yml, found from this file's location (Tests/IMquisitorTests/<file>).
+    private func releaseWorkflow() throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let url = root.appendingPathComponent(".github/workflows/release.yml")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            throw XCTSkip("release.yml not found at \(url.path)")
+        }
+        return text
+    }
+
+    /// A tag must not publish a release (and push the Homebrew cask) without the tests passing.
+    func testReleaseWorkflowRunsTestsBeforePublishing() throws {
+        let workflow = try releaseWorkflow()
+        let test = try XCTUnwrap(workflow.range(of: "swift test"),
+                                 "release.yml builds, publishes and bumps the cask without running `swift test`")
+        let publish = try XCTUnwrap(workflow.range(of: "gh release create"))
+        XCTAssertLessThan(test.lowerBound, publish.lowerBound, "the tests run after the release is published")
+    }
+
+    /// make-app.sh stamps the version only for tags like v1.2.3; others (v0.4.0-rc1) would ship
+    /// an app that reports the placeholder version and keeps offering itself as an update.
+    func testReleaseWorkflowOnlyAcceptsVersionTags() throws {
+        let workflow = try releaseWorkflow()
+        for anyTag in ["tags: ['v*']", "tags: [\"v*\"]", "- 'v*'", "- \"v*\"", "- v*"] {
+            XCTAssertFalse(workflow.contains(anyTag), "release.yml publishes any v* tag (\(anyTag))")
+        }
+        XCTAssertTrue(workflow.contains("v[0-9]+.[0-9]+.[0-9]+"), "release.yml does not restrict tags to vX.Y.Z")
+    }
+}
