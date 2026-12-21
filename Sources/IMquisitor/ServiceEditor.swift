@@ -29,7 +29,7 @@ struct ServiceEditor: View {
     @State private var iconLoading = false
     @State private var iconError: String?
     /// Username of the login already in the keychain (nil = none saved).
-    private let savedUsername: String?
+    private var savedUsername: String? { request.savedUsername }
 
     init(request: EditorRequest, model: AppModel) {
         self.request = request
@@ -48,9 +48,9 @@ struct ServiceEditor: View {
         _helperCommand = State(initialValue: existing?.helperCommand ?? "")
         _unreadSelector = State(initialValue: existing?.unreadSelector ?? "")
         _choosingKind = State(initialValue: existing == nil)
-        _customImage = State(initialValue: existing.flatMap { $0.customIcon ? Storage.loadCustomIcon($0.id) : nil })
-        savedUsername = existing.flatMap { Keychain.username(for: $0.id) }
-        _username = State(initialValue: savedUsername ?? "")
+        // Loaded by the request, once: this init runs again on every change of the model.
+        _customImage = State(initialValue: request.customIcon)
+        _username = State(initialValue: request.savedUsername ?? "")
     }
 
     private var isEditing: Bool { request.existing != nil }
@@ -60,8 +60,7 @@ struct ServiceEditor: View {
     }
 
     private var previewIcon: NSImage? {
-        if let customImage { return customImage }
-        return request.existing.flatMap { Storage.loadIcon($0.id) }
+        customImage ?? request.websiteIcon
     }
 
     private func setCustomImage(_ image: NSImage?) {

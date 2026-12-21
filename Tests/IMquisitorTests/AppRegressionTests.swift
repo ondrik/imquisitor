@@ -307,3 +307,46 @@ final class SettingsStateRegressionTests: XCTestCase {
         XCTAssertTrue(model.releaseNotes === releaseNotes, "the release notes would be downloaded again")
     }
 }
+
+// MARK: - Editor reads icons and the keychain once (#43)
+
+/// ServiceEditor is rebuilt on every AppModel change and its body on every keystroke, so the
+/// icons and the saved username are read once, by EditorRequest. Counting the reads inside the
+/// SwiftUI view isn't possible from a test; this checks that the request holds what it read,
+/// so the view no longer needs the files.
+final class EditorRequestRegressionTests: XCTestCase {
+    private func image() throws -> NSImage {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                 isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        let image = NSImage(size: NSSize(width: 8, height: 8))
+        image.addRepresentation(rep)
+        return image
+    }
+
+    func testRequestLoadsIconsOnce() throws {
+        let url = try XCTUnwrap(URL(string: "https://chat.example.com"))
+        let config = ServiceConfig(kind: .custom, name: "Icon test", url: url, customIcon: true)
+        defer { Storage.deleteIcon(config.id) }
+        Storage.saveIcon(try image(), for: config.id)
+        let stored = Storage.saveCustomIcon(try image(), for: config.id)
+        guard stored != nil, Storage.loadIcon(config.id) != nil, Storage.loadCustomIcon(config.id) != nil else {
+            throw XCTSkip("the test icons could not be stored")
+        }
+
+        let request = EditorRequest(existing: config)
+        // The files go away (or change) while the editor is open: the request keeps what it read.
+        Storage.deleteIcon(config.id)
+        XCTAssertNotNil(request.websiteIcon)
+        XCTAssertNotNil(request.customIcon)
+        XCTAssertNil(request.savedUsername)
+    }
+
+    func testNewServiceRequestReadsNothing() {
+        let request = EditorRequest(existing: nil)
+        XCTAssertNil(request.websiteIcon)
+        XCTAssertNil(request.customIcon)
+        XCTAssertNil(request.savedUsername)
+    }
+}

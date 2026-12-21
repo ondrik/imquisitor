@@ -196,6 +196,19 @@ struct ServiceEdits: Equatable {
 struct EditorRequest: Identifiable {
     let id = UUID()
     let existing: ServiceConfig?
+    /// Read once when the editor opens: the view is rebuilt on every keystroke and model
+    /// change, and these would otherwise be read from disk and the keychain each time.
+    let websiteIcon: NSImage?
+    let customIcon: NSImage?
+    /// Username of the login already in the keychain (nil = none saved).
+    let savedUsername: String?
+
+    init(existing: ServiceConfig?) {
+        self.existing = existing
+        websiteIcon = existing.flatMap { Storage.loadIcon($0.id) }
+        customIcon = existing.flatMap { $0.customIcon ? Storage.loadCustomIcon($0.id) : nil }
+        savedUsername = existing.flatMap { Keychain.username(for: $0.id) }
+    }
 }
 
 enum Storage {
