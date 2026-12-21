@@ -467,4 +467,63 @@ final class WebKitRegressionTests: XCTestCase {
         let saved = spin(timeout: 15, until: { FileManager.default.fileExists(atPath: file.path) })
         XCTAssertTrue(saved, "the attachment opened in a popup was not saved to \(file.path)")
     }
+
+    private func downloadLinkPage(_ name: String, title: String) -> RegressionHTTPServer.Response {
+        .html("""
+            <html><head><title>\(title)</title></head><body>\(title)
+            <a id="dl" download="\(name)" href="/file.txt">Save</a>
+            <script>setTimeout(function () { document.getElementById('dl').click(); }, 1000);</script>
+            </body></html>
+            """)
+    }
+
+    private var textFile: RegressionHTTPServer.Response {
+        RegressionHTTPServer.Response(contentType: "text/plain; charset=utf-8", extraHeaders: "",
+                                      body: Data("hello from the server\n".utf8))
+    }
+
+    /// Control: in the service's own web view an <a download> link is saved under its name.
+    func testDownload_downloadAttributeInMainViewSavesFile() throws {
+        let name = "imq-regression-dl-main-\(UUID().uuidString).txt"
+        let file = downloadsFile(name)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let server = try RegressionHTTPServer()
+        defer { server.stop() }
+        server.set("/main", downloadLinkPage(name, title: "Main"))
+        server.set("/file.txt", textFile)
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(server.port)/main"))
+        let h = makeSession(url)
+        defer { finish(h) }
+        guard spin(timeout: 20, until: { server.paths().contains("/file.txt") }) else {
+            throw XCTSkip("the file was never requested; requests \(server.paths())")
+        }
+        XCTAssertTrue(spin(timeout: 15, until: { FileManager.default.fileExists(atPath: file.path) }),
+                      "the download link in the main view was not saved to \(file.path)")
+    }
+
+    /// #35: the same link in a script-opened popup on the service's own host.
+    func testDownload_downloadAttributeInPopupSavesFile() throws {
+        let name = "imq-regression-dl-popup-\(UUID().uuidString).txt"
+        let file = downloadsFile(name)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let server = try RegressionHTTPServer()
+        defer { server.stop() }
+        server.set("/main", .html("""
+            <html><head><title>Main</title></head><body>main
+            <script>setTimeout(function () { window.open('/popup'); }, 1000);</script></body></html>
+            """))
+        server.set("/popup", downloadLinkPage(name, title: "Popup"))
+        server.set("/file.txt", textFile)
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(server.port)/main"))
+        let h = makeSession(url)
+        defer { finish(h) }
+        guard spin(timeout: 20, until: { server.paths().contains("/popup") }) else {
+            throw XCTSkip("the popup was never loaded; requests \(server.paths())")
+        }
+        guard spin(timeout: 20, until: { server.paths().contains("/file.txt") }) else {
+            throw XCTSkip("the popup never requested the file; requests \(server.paths())")
+        }
+        XCTAssertTrue(spin(timeout: 15, until: { FileManager.default.fileExists(atPath: file.path) }),
+                      "the <a download> link in a popup was not saved to \(file.path) (the popup showed the file instead)")
+    }
 }
