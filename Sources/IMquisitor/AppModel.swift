@@ -17,6 +17,13 @@ final class AppModel: ObservableObject {
     @Published var editorRequest: EditorRequest?
     /// The Settings page is shown in the content area, like a tab.
     @Published var showingSettings = false
+    /// The Settings tab and the row selected in Settings → Services. Kept here, not in the
+    /// view, because the add/edit page opened from Settings replaces it until it is closed.
+    @Published var settingsTab = SettingsTab.general
+    @Published var settingsSelection: UUID?
+    /// Release notes for Settings → What's New, loaded once rather than whenever Settings
+    /// is shown again.
+    let releaseNotes = ReleaseNotesLoader()
     @Published var doNotDisturb: Bool {
         didSet { UserDefaults.standard.set(doNotDisturb, forKey: Keys.doNotDisturb) }
     }
@@ -450,6 +457,7 @@ final class AppModel: ObservableObject {
         trouble[id] = nil
         memory[id] = nil
         icons[id] = nil
+        if settingsSelection == id { settingsSelection = nil }
         Storage.deleteIcon(id)
         Keychain.delete(id)
         save()

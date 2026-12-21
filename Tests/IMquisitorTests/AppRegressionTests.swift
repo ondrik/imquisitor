@@ -269,3 +269,41 @@ final class NotificationVisibilityRegressionTests: XCTestCase {
         XCTAssertTrue(model.isShowingPage(of: config.id, appActive: true, mainWindowKey: true))
     }
 }
+
+// MARK: - Settings state after the add/edit page (#40)
+
+/// The add/edit page replaces SettingsView in ContentOverlay, which drops the view's own state.
+/// The tab, the Services selection and the release notes therefore live in AppModel; this checks
+/// that opening and closing the editor from Settings keeps them. (Driving the SwiftUI TabView
+/// itself from a test did not work on CI: the harness could not find its NSTabView.)
+@MainActor
+final class SettingsStateRegressionTests: XCTestCase {
+    func testClosingEditorOpenedFromSettingsKeepsTabAndSelection() throws {
+        _ = NSApplication.shared
+        let restore = preserveServicesFile()
+        defer { restore() }
+        let model = AppModel()
+        let config = try addTestService(to: model, name: "Settings state test")
+        let releaseNotes = model.releaseNotes
+
+        model.openSettings()
+        model.settingsTab = .services
+        model.settingsSelection = config.id
+
+        // "Edit…" in Settings → Services, then Cancel.
+        model.requestEditor(config)
+        XCTAssertTrue(model.showingSettings, "requestEditor should keep Settings open underneath")
+        model.editorRequest = nil
+        XCTAssertEqual(model.settingsTab, .services, "Settings went back to another tab after the editor")
+        XCTAssertEqual(model.settingsSelection, config.id, "the selected service was lost after the editor")
+
+        // "+" in Settings → Services, then Cancel.
+        model.requestEditor(nil)
+        model.editorRequest = nil
+        XCTAssertTrue(model.showingSettings)
+        XCTAssertEqual(model.settingsTab, .services)
+        XCTAssertEqual(model.settingsSelection, config.id)
+
+        XCTAssertTrue(model.releaseNotes === releaseNotes, "the release notes would be downloaded again")
+    }
+}

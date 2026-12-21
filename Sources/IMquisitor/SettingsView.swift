@@ -4,12 +4,11 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var model: AppModel
-    /// The selected tab. Without an explicit selection, the first click on What's New
-    /// switched back to General: the tab's content changed while switching (the release
-    /// notes started loading), and the macOS tab view reset itself to the first tab.
-    @State private var tab = SettingsTab.general
-    /// Owned here, not by the tab, so opening the tab doesn't create and start it mid-switch.
-    @StateObject private var releaseNotes = ReleaseNotesLoader()
+    // The selected tab (model.settingsTab): without an explicit selection, the first click on
+    // What's New switched back to General: the tab's content changed while switching (the
+    // release notes started loading), and the macOS tab view reset itself to the first tab.
+    // The release notes (model.releaseNotes) are owned by the model, not by the tab, so
+    // opening the tab doesn't create and start them mid-switch.
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,14 +28,14 @@ struct SettingsView: View {
 
             Divider()
 
-            TabView(selection: $tab) {
+            TabView(selection: $model.settingsTab) {
                 GeneralSettings(model: model)
                     .tabItem { Label("General", systemImage: "gearshape") }
                     .tag(SettingsTab.general)
                 ServicesSettings(model: model)
                     .tabItem { Label("Services", systemImage: "square.stack") }
                     .tag(SettingsTab.services)
-                ReleaseNotesSettings(loader: releaseNotes)
+                ReleaseNotesSettings(loader: model.releaseNotes)
                     .tabItem { Label("What's New", systemImage: "sparkles") }
                     .tag(SettingsTab.whatsNew)
             }
@@ -47,7 +46,7 @@ struct SettingsView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         // Fetched when Settings opens, so switching to What's New finds it ready.
-        .task { await releaseNotes.load() }
+        .task { await model.releaseNotes.load() }
     }
 }
 
@@ -148,11 +147,10 @@ private struct GeneralSettings: View {
 
 private struct ServicesSettings: View {
     @ObservedObject var model: AppModel
-    @State private var selection: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            List(selection: $selection) {
+            List(selection: $model.settingsSelection) {
                 ForEach(model.services) { service in
                     HStack(spacing: 10) {
                         Toggle("Enabled", isOn: Binding(
@@ -197,19 +195,19 @@ private struct ServicesSettings: View {
                 }
                 .help("Add service")
                 Button {
-                    if let selection { model.confirmRemove(selection) }
+                    if let selection = model.settingsSelection { model.confirmRemove(selection) }
                 } label: {
                     Image(systemName: "minus").frame(width: 14, height: 14)
                 }
-                .disabled(selection == nil)
+                .disabled(model.settingsSelection == nil)
                 .help("Remove selected service")
                 Spacer()
                 Text(memorySummary).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Edit…") {
-                    if let service = selection.flatMap(model.service) { model.requestEditor(service) }
+                    if let service = model.settingsSelection.flatMap(model.service) { model.requestEditor(service) }
                 }
-                .disabled(selection == nil)
+                .disabled(model.settingsSelection == nil)
             }
         }
         .padding(16)
