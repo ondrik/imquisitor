@@ -167,3 +167,24 @@ final class ZoomLimitRegressionTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 }
+
+// MARK: - Automatic restart with the editor open (#41)
+
+@MainActor
+final class OpenEditorBusyRegressionTests: XCTestCase {
+    func testOpenEditorCountsAsBusyForAutomaticRestart() {
+        _ = NSApplication.shared
+        let model = AppModel()
+        // No call and no editor: a restart would lose nothing.
+        XCTAssertFalse(model.updates.isBusy(), "precondition: idle model reported busy")
+
+        // The user opens "Add service" and starts typing.
+        model.editorRequest = EditorRequest(existing: nil)
+        XCTAssertTrue(model.updates.isBusy(),
+                      "an open Add/Edit form is not treated as busy, so an automatic restart discards it")
+
+        // Closing the editor makes the app idle again, so the 30 s check can restart later.
+        model.editorRequest = nil
+        XCTAssertFalse(model.updates.isBusy(), "closing the editor should make the model idle again")
+    }
+}
