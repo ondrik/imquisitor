@@ -53,7 +53,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.updateTitle() }
             .store(in: &cancellables)
 
-        showWindow()
+        if Relaunch.isBackgroundRelaunch {
+            // Restarted into an update while the user works in another app: stay in the
+            // background. The window comes back only if it was open, behind the other apps.
+            if UserDefaults.standard.object(forKey: Self.windowVisibleKey) as? Bool ?? true {
+                window.orderBack(nil)
+            }
+        } else {
+            showWindow()
+        }
         if model.services.isEmpty {
             model.editorRequest = EditorRequest(existing: nil)
         }
@@ -66,7 +74,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model.helpers.stopAll()
+        UserDefaults.standard.set(window?.isVisible ?? false, forKey: Self.windowVisibleKey)
     }
+
+    /// Whether the main window was open when IMquisitor quit; used after an automatic restart.
+    private static let windowVisibleKey = "mainWindowVisibleAtQuit"
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false

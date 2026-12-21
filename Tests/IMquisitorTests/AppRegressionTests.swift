@@ -188,3 +188,46 @@ final class OpenEditorBusyRegressionTests: XCTestCase {
         XCTAssertFalse(model.updates.isBusy(), "closing the editor should make the model idle again")
     }
 }
+
+// MARK: - Automatic restart in the background (#33)
+
+/// The automatic restart after an update happens only while IMquisitor is in the background,
+/// so the new instance must not come to the front. Whether the new instance then keeps its
+/// window in the background (AppDelegate.applicationDidFinishLaunching) can only be checked on
+/// a Mac by hand.
+final class BackgroundRelaunchRegressionTests: XCTestCase {
+    func testAutomaticRestartRelaunchesInBackground() {
+        let script = Relaunch.script(waitingFor: 4242, inBackground: true)
+        XCTAssertTrue(script.contains("/usr/bin/open -g \"$0\""),
+                      "the relaunch after an automatic restart activates the new instance: \(script)")
+        XCTAssertTrue(script.contains("--args \(Relaunch.backgroundArgument)"),
+                      "the new instance is not told that it was restarted in the background: \(script)")
+        XCTAssertTrue(script.hasPrefix("while /bin/kill -0 4242 2>/dev/null; do"), script)
+    }
+
+    /// "Restart Now" and "Install and Restart" are clicked in IMquisitor: it comes back in front.
+    func testRestartByTheUserRelaunchesInFront() {
+        let script = Relaunch.script(waitingFor: 4242, inBackground: false)
+        XCTAssertTrue(script.hasSuffix("/usr/bin/open \"$0\""), script)
+        XCTAssertFalse(script.contains(Relaunch.backgroundArgument), script)
+    }
+
+    func testThisProcessIsNotABackgroundRelaunch() {
+        XCTAssertFalse(Relaunch.isBackgroundRelaunch)
+    }
+
+    /// UpdateWatcher.restartIfIdle can't be run in a test (it terminates the process), so check
+    /// in the source that it restarts in the background.
+    func testRestartIfIdleRestartsInBackground() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let url = root.appendingPathComponent("Sources/IMquisitor/UpdateWatcher.swift")
+        guard let source = try? String(contentsOf: url, encoding: .utf8) else {
+            throw XCTSkip("cannot read \(url.path)")
+        }
+        XCTAssertTrue(source.contains("self.restart(inBackground: true)"),
+                      "restartIfIdle does not restart in the background")
+    }
+}

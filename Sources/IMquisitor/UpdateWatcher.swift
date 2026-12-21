@@ -139,19 +139,19 @@ final class UpdateWatcher: ObservableObject {
         // Give an installer a moment to finish writing the bundle.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             guard let self, self.installedVersion != nil, !NSApp.isActive, !self.isBusy() else { return }
-            self.restart()
+            // The user is working in another app: come back in the background.
+            self.restart(inBackground: true)
         }
     }
 
-    /// Quits and opens the installed app again once this process has exited.
-    func restart() {
+    /// Quits and opens the installed app again once this process has exited. In the background
+    /// (automatic restart), the new instance is not activated and doesn't bring up its window.
+    func restart(inBackground: Bool = false) {
         let path = Bundle.main.bundlePath
         let pid = ProcessInfo.processInfo.processIdentifier
         let relauncher = Process()
         relauncher.executableURL = URL(fileURLWithPath: "/bin/sh")
-        relauncher.arguments = ["-c",
-                                "while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"",
-                                path]
+        relauncher.arguments = ["-c", Relaunch.script(waitingFor: pid, inBackground: inBackground), path]
         do {
             try relauncher.run()
         } catch {
@@ -307,6 +307,26 @@ final class UpdateWatcher: ObservableObject {
         alert.messageText = title
         alert.informativeText = text
         alert.runModal()
+    }
+}
+
+/// How IMquisitor starts itself again after an update.
+enum Relaunch {
+    /// Passed to the new instance after an automatic restart in the background.
+    static let backgroundArgument = "--imq-relaunched-in-background"
+
+    /// Whether this process was started by an automatic restart in the background.
+    static var isBackgroundRelaunch: Bool {
+        ProcessInfo.processInfo.arguments.contains(backgroundArgument)
+    }
+
+    /// Shell script (for `/bin/sh -c`, with the app's path as $0) that waits until the process
+    /// has exited and opens the app again. In the background, `open -g` doesn't activate it.
+    static func script(waitingFor pid: Int32, inBackground: Bool) -> String {
+        let open = inBackground
+            ? "/usr/bin/open -g \"$0\" --args \(backgroundArgument)"
+            : "/usr/bin/open \"$0\""
+        return "while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done; \(open)"
     }
 }
 
